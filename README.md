@@ -18,7 +18,7 @@ Asıl fikir şu: **iş kuralları dil modelinde değil, kodda.** Model sadece ha
 https://github.com/user-attachments/assets/fbc17352-f097-45b8-a9ee-95a0a8a3a6e0
 
 
-*3 dakikalık demo videosu buraya eklenecek: tek arama, Berk olarak; stok, kart taksiti, yanlış ve doğru kimlik, kargo, gecikmiş taksit ödeme bağlantısı, iade ve insana aktarma.*
+
 
 ![Melodi arama ekranı: solda konuşma ve canlı altyazı, sağda ajanın çağırdığı araç, sonucu ve ölçülen gecikmeler](docs/ekran.jpg)
 
