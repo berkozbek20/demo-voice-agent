@@ -2,6 +2,7 @@
 .venv/
 __pycache__/
 kayitlar/*.jsonl
+kayitlar/*.log
 sesler/
 *.onnx
 *.onnx.json
@@ -10,7 +11,13 @@ FreyaTTS/
 # Kişisel notlar (repoya girmez)
 ILERLEYIS.md
 TEKNIK_PLAN.md
+DEMO_SENARYOLARI.md
 
 # İşletim sistemi dosyaları
 .DS_Store
 Thumbs.db
+kayitlar/karsilastirma/
+
+# Video kayıtları (demo videosu GitHub'a web arayüzünden eklenir)
+*.mov
+*.mp4

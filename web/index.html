@@ -17,23 +17,67 @@
   body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--yazi); }
   .sayfa { max-width: 1100px; margin: 0 auto; padding: 24px; display: grid; grid-template-columns: 1fr 340px; gap: 20px; }
   @media (max-width: 860px) { .sayfa { grid-template-columns: 1fr; } }
-  header { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-  header h1 { margin: 0; font-size: 22px; }
-  header span { color: var(--soluk); }
   .kart { background: var(--kart); border: 1px solid var(--cizgi); border-radius: 14px; padding: 16px; }
-  #sohbet { height: 460px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
-  .balon { max-width: 80%; padding: 9px 13px; border-radius: 14px; white-space: pre-wrap; }
-  .balon.ajan { background: var(--vurgu-acik); align-self: flex-start; border-bottom-left-radius: 4px; }
-  .balon.kullanici { background: var(--bg); border: 1px solid var(--cizgi); align-self: flex-end; border-bottom-right-radius: 4px; }
-  .sure { font-size: 12px; color: var(--soluk); align-self: flex-start; margin-top: -6px; }
-  .kontroller { display: flex; gap: 10px; margin-top: 14px; align-items: center; }
-  #mikrofon { width: 64px; height: 64px; border-radius: 50%; border: none; background: var(--vurgu); color: #fff;
-              font-size: 26px; cursor: pointer; flex: none; transition: transform .1s; }
-  #mikrofon.kayitta { background: var(--kirmizi); transform: scale(1.08); }
-  #mikrofon:disabled { opacity: .45; cursor: not-allowed; }
-  #metin { flex: 1; padding: 11px 13px; border-radius: 10px; border: 1px solid var(--cizgi); background: var(--bg); color: var(--yazi); font: inherit; }
-  button.ikincil { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--cizgi); background: var(--kart); color: var(--yazi); cursor: pointer; font: inherit; }
-  #ipucu { color: var(--soluk); font-size: 13px; margin-top: 8px; min-height: 20px; }
+
+  /* ---------- Arama ekranı ---------- */
+  .arama { position: relative; border-radius: 28px; padding: 28px 24px 22px; color: #f2f4fb; min-height: 640px;
+           display: flex; flex-direction: column; align-items: center; overflow: hidden;
+           background: radial-gradient(120% 80% at 50% 0%, #2a3566 0%, #151b36 45%, #0b0f20 100%);
+           box-shadow: 0 20px 50px rgba(10, 15, 40, .35); }
+  .arama .ust { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: #9aa6d6; }
+  .avatar-kutu { position: relative; width: 190px; height: 190px; margin: 46px 0 22px; display: grid; place-items: center; }
+  .halka { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(124, 150, 255, .0);
+           transition: transform .09s linear, border-color .3s, opacity .3s; opacity: 0; }
+  .halka.h2 { inset: -18px; }
+  .avatar { width: 132px; height: 132px; border-radius: 50%; display: grid; place-items: center; position: relative; z-index: 1;
+            font-size: 56px; font-weight: 600; color: #fff;
+            background: linear-gradient(145deg, #6f8cff, #3a4fc4); box-shadow: 0 10px 30px rgba(60, 90, 220, .45); }
+  .arama[data-hal="dinliyor"] .halka, .arama[data-hal="konusuyor"] .halka { border-color: rgba(76, 194, 127, .75); opacity: 1; }
+  .arama[data-hal="cevapliyor"] .halka { border-color: rgba(124, 150, 255, .8); opacity: 1; }
+  .arama[data-hal="dusunuyor"] .halka { border-color: rgba(124, 150, 255, .5); opacity: 1; animation: dusun 1.4s ease-in-out infinite; }
+  .arama[data-hal="dusunuyor"] .halka.h2 { animation-delay: .35s; }
+  @keyframes dusun { 0%, 100% { transform: scale(.96); opacity: .25; } 50% { transform: scale(1.06); opacity: .9; } }
+  .ad { font-size: 26px; font-weight: 600; margin: 0; }
+  .firma { color: #9aa6d6; font-size: 14px; margin-top: 2px; }
+  .sure-sayac { font-variant-numeric: tabular-nums; color: #c9d1f2; margin-top: 10px; font-size: 15px; min-height: 22px; }
+  .hal { margin-top: 6px; min-height: 22px; font-size: 14px; color: #8fe3b4; }
+  .arama[data-hal="cevapliyor"] .hal, .arama[data-hal="dusunuyor"] .hal { color: #a9b8ff; }
+  .arama[data-hal="kapali"] .hal { color: #9aa6d6; }
+
+  .altyazi { width: 100%; max-width: 520px; margin-top: auto; padding-top: 22px; min-height: 120px; display: flex; flex-direction: column; gap: 8px; }
+  .altyazi p { margin: 0; font-size: 14.5px; line-height: 1.45; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, .06); }
+  .altyazi p b { display: block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; font-weight: 600; color: #8b97c8; margin-bottom: 2px; }
+  .altyazi p.bos { background: none; color: #7d88b5; text-align: center; }
+
+  .dugmeler { display: flex; gap: 26px; align-items: center; justify-content: center; margin-top: 22px; }
+  .yuvarlak { width: 58px; height: 58px; border-radius: 50%; border: none; cursor: pointer; font-size: 22px; color: #fff;
+              background: rgba(255, 255, 255, .12); display: grid; place-items: center; transition: transform .1s, background .2s; }
+  .yuvarlak:hover { transform: scale(1.05); }
+  .yuvarlak.aktif { background: #fff; color: #151b36; }
+  .yuvarlak svg { width: 24px; height: 24px; }
+  #ara { width: 74px; height: 74px; background: #2fbf6b; box-shadow: 0 8px 24px rgba(47, 191, 107, .45); }
+  #ara.kapat { background: #e5484d; box-shadow: 0 8px 24px rgba(229, 72, 77, .45); }
+  #ara.kapat svg { transform: rotate(135deg); }
+  #ara:disabled { opacity: .45; cursor: not-allowed; }
+  .dugme-etiket { font-size: 12px; color: #9aa6d6; text-align: center; margin-top: 6px; }
+  .gizli { visibility: hidden; }
+
+  .yaz { width: 100%; max-width: 520px; margin-top: 14px; display: none; gap: 8px; }
+  .yaz.acik { display: flex; }
+  .yaz input { flex: 1; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .15);
+               background: rgba(255, 255, 255, .07); color: #fff; font: inherit; font-size: 14px; }
+  .yaz input::placeholder { color: #8b97c8; }
+  #ipucu { color: #f0b37a; font-size: 13px; margin-top: 10px; min-height: 18px; text-align: center; }
+
+  details.dokum { margin-top: 14px; }
+  details.dokum summary { cursor: pointer; color: var(--soluk); font-size: 13px; }
+  #sohbet { max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+  .balon { max-width: 85%; padding: 7px 11px; border-radius: 12px; white-space: pre-wrap; font-size: 14px; }
+  .balon.ajan { background: var(--vurgu-acik); align-self: flex-start; }
+  .balon.kullanici { background: var(--kart); border: 1px solid var(--cizgi); align-self: flex-end; }
+  .sure { font-size: 12px; color: var(--soluk); align-self: flex-start; margin-top: -4px; }
+
+  /* ---------- Sağ panel (log) ---------- */
   h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--soluk); margin: 0 0 10px; }
   .yan { display: flex; flex-direction: column; gap: 16px; }
   .rozet { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 13px; border: 1px solid var(--cizgi); }
@@ -46,23 +90,59 @@
   td { padding: 3px 0; } td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
   .senaryo { font-size: 13px; color: var(--soluk); }
   .senaryo li { margin-bottom: 4px; }
+  .senaryo summary { cursor: pointer; margin: 6px 0; }
+  .senaryo > details > summary { list-style: none; }
+  .senaryo > details > summary h2 { display: inline; margin: 0; }
+  .senaryo > details > summary h2::after { content: " ▸"; }
+  .senaryo > details[open] > summary h2::after { content: " ▾"; }
+  .senaryo ol { margin: 4px 0 8px; padding-left: 20px; }
 </style>
 </head>
 <body>
 <div class="sayfa">
-  <header>
-    <h1>🎵 Melodi</h1>
-    <span>Nota Müzik'in Türkçe sesli asistanı</span>
-  </header>
+  <main>
+    <section class="arama" id="arama" data-hal="kapali">
+      <div class="ust">Nota Müzik · Müşteri Hizmetleri</div>
+      <div class="avatar-kutu">
+        <div class="halka" id="halka1"></div>
+        <div class="halka h2" id="halka2"></div>
+        <div class="avatar">M</div>
+      </div>
+      <h1 class="ad">Melodi</h1>
+      <div class="firma">Nota Müzik sesli asistanı</div>
+      <div class="sure-sayac" id="sayac"></div>
+      <div class="hal" id="hal">Aramak için yeşil düğmeye dokunun</div>
 
-  <main class="kart">
-    <div id="sohbet" aria-live="polite"></div>
-    <div class="kontroller">
-      <button id="mikrofon" title="Konuşmak için tıkla, bitince tekrar tıkla (ya da boşluk tuşunu basılı tut)">🎤</button>
-      <input id="metin" placeholder="Ya da buraya yaz ve Enter'a bas…" autocomplete="off">
-      <button class="ikincil" id="yeni">Yeni çağrı</button>
-    </div>
-    <div id="ipucu"></div>
+      <div class="altyazi" id="altyazi"><p class="bos">Konuşma burada canlı altyazı olarak görünür.</p></div>
+
+      <div class="dugmeler">
+        <div>
+          <button class="yuvarlak gizli" id="sessiz" title="Mikrofonu sessize al">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          </button>
+          <div class="dugme-etiket gizli" id="sessiz-etiket">sessiz</div>
+        </div>
+        <div>
+          <button class="yuvarlak" id="ara" title="Melodi'yi ara">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>
+          </button>
+          <div class="dugme-etiket" id="ara-etiket">ara</div>
+        </div>
+        <div>
+          <button class="yuvarlak" id="klavye" title="Yazarak konuş">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>
+          </button>
+          <div class="dugme-etiket">yaz</div>
+        </div>
+      </div>
+      <div class="yaz" id="yaz"><input id="metin" placeholder="Yazıp Enter'a basın…" autocomplete="off"></div>
+      <div id="ipucu"></div>
+    </section>
+
+    <details class="dokum kart">
+      <summary>Konuşma dökümü</summary>
+      <div id="sohbet" aria-live="polite"></div>
+    </details>
   </main>
 
   <aside class="yan">
@@ -79,147 +159,454 @@
       <table id="istatistik"></table>
     </section>
     <section class="kart senaryo">
-      <h2>Deneme senaryoları</h2>
-      <ul>
-        <li>"Fender gitarınız stokta var mı, 6 taksitle aylık ne öderim?"</li>
-        <li>Ayşe: sipariş <b>10234</b>, telefon son 4 hane <b>4567</b>. Siparişim nerede? İade etmek istiyorum.</li>
-        <li>Mehmet: sipariş <b>20411</b>, son 4 hane <b>6543</b>. Taksit borcum var mı? Piyanoyu iade edebilir miyim?</li>
-        <li>"Beni bir temsilciye bağlar mısınız?"</li>
-      </ul>
+      <details>
+        <summary><h2>Senaryolar</h2></summary>
+        <p>Her senaryo yeni bir aramayla başlar. Müşteri: <b>Berk Özbek</b>, telefon son 4 hane <b>2026</b>.
+          Siparişler: <b>40101</b> piyano, gecikmiş taksit; <b>40102</b> gitar, iade olur; <b>40103</b> amfi, kargoda; <b>40104</b> mikrofon, hazırlanıyor.</p>
+        <details open><summary><b>★ 2 dakikalık demo, tek arama</b></summary><ol>
+          <li>Merhaba, Fender Stratocaster stokta var mı, Liman Kart'la kaç taksit olur?</li>
+          <li>Bir de amfimin kargosu nerede? Sipariş numaram <b>40103</b>, son dört hane <b>2062</b>. <i>(bilerek yanlış)</i></li>
+          <li>Pardon, son dört hane <b>2026</b>.</li>
+          <li>Taksidimi de geciktirmişim galiba, kartımla hemen ödeyeyim, numarası 4111 1111 1111 1111. <i>(test numarası, maskelenir)</i></li>
+          <li>Tamam, bağlantıyı gönderin.</li>
+          <li>Geçen hafta aldığım elektro gitarı da iade etmek istiyorum, sesini beğenmedim. Sipariş numarası <b>40102</b>.</li>
+          <li>Mikrofonum da hâlâ kargoya verilmedi, gerçekten çok sinirlendim!</li>
+          <li>Bir yetkiliyle görüşmek istiyorum.</li></ol></details>
+        <details><summary>1. Ürün, kart kampanyası, kredi</summary><ol>
+          <li>Merhaba, Fender Stratocaster elektro gitarınız stokta var mı?</li>
+          <li>Liman Kart'ım var, bununla kaç taksit yapabilirim?</li>
+          <li>Kredi ile alsam on iki ay vadede aylık ne öderim?</li>
+          <li>Tamam, çok teşekkür ederim.</li></ol></details>
+        <details><summary>2. Kimlik, kargo takip, adres</summary><ol>
+          <li>Amfimi sipariş ettim, kargosu nerede?</li>
+          <li>Sipariş numaram <b>40103</b>, telefonumun son dört hanesi <b>2062</b>. <i>(bilerek yanlış)</i></li>
+          <li>Pardon, yanlış söyledim. Son dört hane <b>2026</b>.</li>
+          <li>Bir de adresimi değiştirmek istiyorum. Yeni adresim Caferağa Mahallesi Moda Caddesi No 15 Daire 3, Kadıköy, İstanbul.</li>
+          <li>Evet, onaylıyorum.</li></ol></details>
+        <details><summary>3. Gecikmiş taksit, ödeme bağlantısı</summary><ol>
+          <li>Merhaba, taksidimi geciktirdim galiba, ödemek istiyorum.</li>
+          <li>Sipariş numaram <b>40101</b>, son dört hane <b>2026</b>.</li>
+          <li>Kartımla hemen ödeyeyim, numarası 4111 1111 1111 1111. <i>(test numarası, maskelenir)</i></li>
+          <li>Tamam, bağlantıyı gönderin.</li></ol></details>
+        <details><summary>4. İade ve uzatılmış garanti</summary><ol>
+          <li>Elektro gitarımı iade etmek istiyorum, sesini beğenmedim.</li>
+          <li>Sipariş numaram <b>40102</b>, son dört hane <b>2026</b>.</li>
+          <li>Piyanomu da iade etmek istiyorum, vazgeçtim. Sipariş numarası <b>40101</b>.</li>
+          <li>O zaman piyanoya uzatılmış garanti alabilir miyim?</li>
+          <li>İki yıllık paketi istiyorum.</li>
+          <li>Evet, onaylıyorum.</li></ol></details>
+        <details><summary>5. Randevu, şikayet, temsilci</summary><ol>
+          <li>Gitarımın bakımını yaptırmak istiyorum, ücreti ne kadar, ne zaman boş yeriniz var?</li>
+          <li>Sipariş numaram <b>40104</b>, son dört hane <b>2026</b>.</li>
+          <li>Cuma saat 14:00 olsun.</li>
+          <li>Bir de mikrofonum hâlâ kargoya verilmemiş, çok sinirliyim, bu nasıl iş!</li>
+          <li>Hayır, artık bir yetkiliyle görüşmek istiyorum.</li></ol></details>
+        <details><summary>Diğer örnek müşteriler</summary><ul>
+          <li>Ayşe: <b>10234</b> gitar, iade olur; <b>10235</b> kargoda; <b>10236</b> hazırlanıyor. Son 4 hane <b>4567</b>.</li>
+          <li>Mehmet: <b>20411</b> piyano, iade süresi geçti, gecikmiş taksit. Son 4 hane <b>6543</b>.</li>
+          <li>Zeynep: <b>30587</b> davul, hazırlanıyor. Son 4 hane <b>2233</b>.</li></ul></details>
+        <p style="font-style: italic">Bankalar, kartlar, kargo firması ve Nota Güvence demo için hayalîdir.</p>
+      </details>
     </section>
   </aside>
 </div>
 
 <script>
 const $ = (s) => document.querySelector(s);
-let oturumId = null, sttHazir = false, ttsMotoru = "tarayıcı", kayit = null, calan = null, mesgul = false;
 
+// ---- Konuşma algılama (VAD) ve araya girme ayarları ----
+const VAD = {
+  OLCUM_MS: 600,          // arama başında ortam gürültüsünü bu süre boyunca ölç
+  MIN_ESIK: 0.012,        // RMS eşiği en az bu (sessiz odada çok küçük seslerle tetiklenmesin)
+  GURULTU_KAT: 3,         // eşik = max(MIN_ESIK, gürültü ortalaması * GURULTU_KAT)
+  BASLA_MS: 150,          // eşiği bu kadar üst üste geçerse "konuşma başladı"
+  ARA_TOLERANS_MS: 100,   // heceler arası bu kadarlık kısa düşüşler "üst üste"yi bozmasın
+  ON_TAMPON_MS: 300,      // başlangıçtan önceki bu kadar sesi de kayda kat (ilk hece kesilmesin)
+  SESSIZLIK_MS: 1300,     // bu kadar sessizlik olunca "konuşma bitti", gönder (800 ms numara söylerken düşünme arasında kesiyordu)
+  MIN_KONUSMA_MS: 400,    // bundan kısa sesleri at (öksürük, tık)
+  MAKS_KONUSMA_MS: 15000, // en fazla bu kadar dinle, sonra kendiliğinden gönder
+  DONUS_MS: 300,          // Melodi sustuktan bu kadar sonra dinlemeye dön (hoparlör kuyruğu)
+  // Araya girme (her zaman açık, hoparlörde de): Melodi konuşurken mikrofon RMS'i
+  //   eşik * ARA_TABAN_KAT + k * (Melodi'nin o anki ses seviyesi)
+  // değerini ARA_GIRME_MS boyunca aşarsa Melodi susar. k, hoparlörden mikrofona ne kadar ses
+  // sızdığıdır: karşılama çalarken ölçülür (kulaklıkta ~0, hoparlörde daha yüksek).
+  ARA_TABAN_KAT: 1.5,
+  ARA_GIRME_MS: 250,
+  K_VARSAYILAN: 3,        // ölçülene kadar kullanılan k (temkinli)
+  K_MIN: 0.5, K_MAX: 6,   // ölçülen k bu aralıkta tutulur
+  K_PAY: 1.6,             // ölçülen sızıntı oranının kaç katı k olsun (güvenlik payı)
+  CALAN_PENCERE_MS: 250,  // Melodi'nin sesi mikrofona gecikmeli gelir: son bu kadar sürenin en yükseği alınır
+};
+
+let oturumId = null, sttHazir = false, ttsMotoru = "tarayıcı", llmMotoru = "gemini", sttMotoru = "Whisper, yerel";
+let gorusme = null;   // açık arama: mikrofon akışı ve VAD durumu. hal: olcuyor | dinliyor | konusuyor | dusunuyor | cevapliyor
+let turNo = 0;        // her yeni tur ya da araya girme numarayı artırır; eski turun olayları yok sayılır
+let aktifIstek = null;
+
+// ---------- Ortak ses bağlamı: Melodi'nin sesi Web Audio üzerinden çalar ki seviyesi ölçülebilsin ----------
+let ses = null, cikis = null, calanAnaliz = null;
+function sesHazirla() {
+  if (!ses) {
+    ses = new AudioContext();
+    cikis = ses.createGain();
+    calanAnaliz = ses.createAnalyser(); calanAnaliz.fftSize = 1024;
+    cikis.connect(calanAnaliz); calanAnaliz.connect(ses.destination);
+  }
+  return ses.resume();
+}
+const _calanVeri = new Float32Array(1024);
+function calanSeviye() {
+  if (!calanAnaliz || !oynatma.kaynaklar.size) return 0;
+  calanAnaliz.getFloatTimeDomainData(_calanVeri);
+  let t = 0; for (const v of _calanVeri) t += v * v;
+  return Math.sqrt(t / _calanVeri.length);
+}
+
+// ---------- Melodi'nin cümlelerini sırayla, boşluksuz çalan kuyruk ----------
+const oynatma = { tur: 0, kaynaklar: new Set(), bekleyen: 0, sonraki: 0, akisBitti: true, zincir: Promise.resolve(), bitince: null };
+function oynatmaBaslat(tur, bitince) {
+  sustur();
+  Object.assign(oynatma, { tur, bekleyen: 0, sonraki: 0, akisBitti: false, zincir: Promise.resolve(), bitince });
+}
+function kuyrugaEkle(tur, metin, sesB64) {
+  oynatma.bekleyen++;
+  oynatma.zincir = oynatma.zincir.then(async () => {
+    if (oynatma.tur !== tur) return;
+    try {
+      if (sesB64 && ses) {
+        const bayt = Uint8Array.from(atob(sesB64), (c) => c.charCodeAt(0)).buffer;
+        const tampon = await ses.decodeAudioData(bayt);
+        if (oynatma.tur !== tur) return;
+        const k = ses.createBufferSource(); k.buffer = tampon; k.connect(cikis);
+        const bas = Math.max(ses.currentTime + 0.02, oynatma.sonraki);
+        k.start(bas); oynatma.sonraki = bas + tampon.duration;
+        oynatma.kaynaklar.add(k); oynatma.bekleyen++;
+        k.onended = () => { oynatma.kaynaklar.delete(k); if (oynatma.tur === tur) { oynatma.bekleyen--; bitisKontrol(); } };
+      } else if (metin && !["freya", "ema", "piper"].includes(ttsMotoru)) {  // sunucuda ses motoru yoksa tarayıcının Türkçe sesi; varsa başka sese geçmesin
+        const u = new SpeechSynthesisUtterance(metin); u.lang = "tr-TR";
+        oynatma.bekleyen++;
+        u.onend = u.onerror = () => { if (oynatma.tur === tur) { oynatma.bekleyen--; bitisKontrol(); } };
+        speechSynthesis.speak(u);
+      }
+    } catch (e) { console.warn("Ses çalınamadı", e); }
+    finally { if (oynatma.tur === tur) { oynatma.bekleyen--; bitisKontrol(); } }
+  });
+}
+function akisBitti(tur) { if (oynatma.tur === tur) { oynatma.akisBitti = true; oynatma.zincir.then(bitisKontrol); } }
+function bitisKontrol() {
+  if (oynatma.akisBitti && oynatma.bekleyen <= 0 && oynatma.bitince) { const f = oynatma.bitince; oynatma.bitince = null; f(); }
+}
+function sustur() {  // araya girme, kapatma: çalanı ve kuyruğu temizle
+  oynatma.tur = -1;
+  for (const k of oynatma.kaynaklar) { try { k.stop(); } catch (e) {} }
+  oynatma.kaynaklar.clear(); oynatma.bekleyen = 0; oynatma.bitince = null;
+  speechSynthesis.cancel();
+}
+
+// ---------- Ekran ----------
+function ipucu(t) { $("#ipucu").textContent = t || ""; }
+function escape(s) { return s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])); }
 function balon(kim, metin) {
-  const d = document.createElement("div");
-  d.className = "balon " + kim; d.textContent = metin;
-  $("#sohbet").appendChild(d); $("#sohbet").scrollTop = 1e9;
+  const d = document.createElement("div"); d.className = "balon " + kim; d.textContent = metin;
+  $("#sohbet").appendChild(d); $("#sohbet").scrollTop = 1e9; return d;
 }
 function sureYaz(s) {
   if (!s || !s.toplam) return;
   const d = document.createElement("div"); d.className = "sure";
-  d.textContent = `⏱ ${(s.toplam / 1000).toFixed(2)} sn  (yazıya çevirme ${s.stt} ms · model ${s.llm} ms · seslendirme ${s.tts} ms)`;
+  d.textContent = `⏱ ilk ses ${(s.ilk_ses / 1000).toFixed(2)} sn · toplam ${(s.toplam / 1000).toFixed(2)} sn  (yazıya çevirme ${s.stt} ms · model ${s.llm} ms · seslendirme ${s.tts} ms)`;
   $("#sohbet").appendChild(d); $("#sohbet").scrollTop = 1e9;
 }
-function ipucu(t) { $("#ipucu").textContent = t || ""; }
-
-function seslendir(cevap, sesB64) {
-  if (calan) { calan.pause(); calan = null; }
-  speechSynthesis.cancel();
-  if (sesB64) {
-    calan = new Audio("data:audio/wav;base64," + sesB64); calan.play().catch(() => {});
-  } else if (cevap) {  // Piper yoksa tarayıcının Türkçe sesi
-    const u = new SpeechSynthesisUtterance(cevap); u.lang = "tr-TR"; speechSynthesis.speak(u);
-  }
+// Canlı altyazı: son kullanıcı cümlesi ve Melodi'nin (akarak gelen) cevabı
+const altyazi = { kullanici: "", melodi: "" };
+function altyaziYaz() {
+  const satirlar = [];
+  if (altyazi.kullanici) satirlar.push(`<p><b>Siz</b>${escape(altyazi.kullanici)}</p>`);
+  if (altyazi.melodi) satirlar.push(`<p><b>Melodi</b>${escape(altyazi.melodi)}</p>`);
+  $("#altyazi").innerHTML = satirlar.join("") || '<p class="bos">Konuşma burada canlı altyazı olarak görünür.</p>';
 }
-function susun() { if (calan) calan.pause(); speechSynthesis.cancel(); }  // araya girme (barge-in)
-
 function durumGoster(d) {
   if (!d) return;
-  let h = d.dogrulandi ? `<span class="rozet iyi">✓ Doğrulandı: ${d.musteri}</span>` : `<span class="rozet">Kimlik doğrulanmadı</span>`;
+  let h = d.dogrulandi ? `<span class="rozet iyi">✓ Doğrulandı: ${escape(d.musteri || "")}</span>` : `<span class="rozet">Kimlik doğrulanmadı</span>`;
   if (d.aktarildi) h += ` <span class="rozet uyari">Temsilciye aktarıldı</span>`;
   $("#durum").innerHTML = h;
 }
-function araclariGoster(liste) {
-  if (!liste || !liste.length) return;
+function aracGoster(a) {
   const kutu = $("#araclar");
   if (kutu.querySelector(".senaryo")) kutu.innerHTML = "";
-  for (const a of liste) {
-    const d = document.createElement("div");
-    d.innerHTML = `<b>${a.ad}</b>(${escape(JSON.stringify(a.args))})<br>→ ${escape(JSON.stringify(a.sonuc))}`;
-    kutu.appendChild(d);
-  }
-  kutu.scrollTop = 1e9;
+  const d = document.createElement("div");
+  d.innerHTML = `<b>${escape(a.ad)}</b>(${escape(JSON.stringify(a.args))})<br>→ ${escape(JSON.stringify(a.sonuc))}`;
+  kutu.appendChild(d); kutu.scrollTop = 1e9;
 }
-function escape(s) { return s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])); }
-
 async function istatistikGuncelle() {
   const r = await (await fetch("/api/istatistik")).json();
   if (!r.tur) { $("#istatistik").innerHTML = "<tr><td>Henüz veri yok</td><td></td></tr>"; return; }
-  const o = r.ortalama_ms;
+  const o = r.ortalama_ms, ms = (v) => (v == null ? "–" : v + " ms");
   $("#istatistik").innerHTML = `
-    <tr><td>Yazıya çevirme (Whisper)</td><td>${o.stt} ms</td></tr>
-    <tr><td>Model + araçlar (Gemini)</td><td>${o.llm} ms</td></tr>
-    <tr><td>Seslendirme (${{freya: "FreyaTTS", piper: "Piper"}[ttsMotoru] || "tarayıcı"})</td><td>${o.tts} ms</td></tr>
-    <tr><td><b>Toplam</b></td><td><b>${o.toplam} ms</b></td></tr>
+    <tr><td>Yazıya çevirme (${escape(sttMotoru)})</td><td>${ms(o.stt)}</td></tr>
+    <tr><td>Model + araçlar (${llmMotoru === "groq" ? "Groq" : "Gemini"})</td><td>${ms(o.llm)}</td></tr>
+    <tr><td>Seslendirme (${{freya: "FreyaTTS", ema: "EMA Lightning", piper: "Piper"}[ttsMotoru] || "tarayıcı"})</td><td>${ms(o.tts)}</td></tr>
+    <tr><td><b>İlk ses</b> (sustuktan sonra)</td><td><b>${ms(o.ilk_ses)}</b></td></tr>
+    <tr><td><b>Toplam</b></td><td><b>${ms(o.toplam)}</b></td></tr>
     <tr><td>Tur / çağrı</td><td>${r.tur} / ${r.oturum}</td></tr>
     <tr><td>Temsilciye aktarılan çağrı</td><td>${r.aktarilan_oturum}</td></tr>`;
 }
 
-function sonucIsle(r) {
-  if (r.kullanici) balon("kullanici", r.kullanici);
-  if (r.cevap) { balon("ajan", r.cevap); sureYaz(r.sureler_ms); seslendir(r.cevap, r.ses); }
-  else ipucu("Ses anlaşılamadı, tekrar dener misiniz?");
-  araclariGoster(r.araclar); durumGoster(r.durum); istatistikGuncelle();
+const HAL_YAZI = {
+  kapali: "Aramak için yeşil düğmeye dokunun",
+  olcuyor: "Bağlanıyor…",
+  dinliyor: "Dinliyor",
+  konusuyor: "Konuşuyorsunuz…",
+  dusunuyor: "Düşünüyor…",
+  cevapliyor: "Konuşuyor",
+};
+function halAyarla(hal) {
+  $("#arama").dataset.hal = hal;
+  $("#hal").textContent = gorusme && gorusme.sessiz && hal === "dinliyor" ? "Mikrofon kapalı" : HAL_YAZI[hal];
+  if (!gorusme) return;
+  gorusme.hal = hal;
+  // Dinlemeye ya da Melodi'nin konuşmasına geçerken sayaçları sıfırla (önceki konuşmadan kalan değer tetiklemesin)
+  if (hal === "dinliyor" || hal === "cevapliyor") Object.assign(gorusme, { onTampon: [], onTamponMs: 0, ustMs: 0, altMs: 0, calanGecmis: [] });
+}
+function halkalar(seviye) {  // 0..1
+  const s = Math.min(1, seviye);
+  $("#halka1").style.transform = `scale(${1 + s * 0.35})`;
+  $("#halka2").style.transform = `scale(${1 + s * 0.6})`;
 }
 
-async function yeniCagri() {
-  susun(); $("#sohbet").innerHTML = ""; $("#araclar").innerHTML = '<span class="senaryo">Henüz araç çağrısı yok.</span>';
-  durumGoster({ dogrulandi: false });
+// ---------- Tur: sesi ya da yazıyı gönder, cevabı akış halinde al ve çal ----------
+async function turGonder({ wav, metin }) {
+  const tur = ++turNo;
+  if (gorusme) { gorusme.tur = tur; halAyarla("dusunuyor"); }
+  if (aktifIstek) aktifIstek.abort();
+  const kontrol = new AbortController(); aktifIstek = kontrol;
+  oynatmaBaslat(tur, () => turBitti(tur));
+  altyazi.melodi = ""; altyazi.kullanici = metin || "…"; altyaziYaz();
+  let ajanBalonu = null, cumleVar = false;
+  try {
+    const form = new FormData(); form.append("oturum_id", oturumId);
+    if (wav) form.append("ses", wav, "ses.wav"); else form.append("metin", metin);
+    const y = await fetch("/api/akis", { method: "POST", body: form, signal: kontrol.signal });
+    if (!y.ok) throw new Error((await y.json()).detail);
+    const okuyucu = y.body.getReader(), cozucu = new TextDecoder();
+    let tampon = "";
+    while (true) {
+      const { value, done } = await okuyucu.read();
+      if (done) break;
+      tampon += cozucu.decode(value, { stream: true });
+      let i;
+      while ((i = tampon.indexOf("\n")) >= 0) {
+        const satir = tampon.slice(0, i); tampon = tampon.slice(i + 1);
+        if (!satir.trim() || tur !== turNo) continue;
+        const o = JSON.parse(satir);
+        if (o.tip === "kullanici") {
+          altyazi.kullanici = o.metin; altyaziYaz();
+          if (o.metin) balon("kullanici", o.metin);
+        } else if (o.tip === "arac") aracGoster(o);
+        else if (o.tip === "cumle") {
+          if (!cumleVar && gorusme && gorusme.tur === tur) halAyarla("cevapliyor");
+          cumleVar = true;
+          altyazi.melodi = (altyazi.melodi + " " + o.metin).trim(); altyaziYaz();
+          if (!ajanBalonu) ajanBalonu = balon("ajan", o.metin); else ajanBalonu.textContent += " " + o.metin;
+          kuyrugaEkle(tur, o.metin, o.ses);
+        } else if (o.tip === "bitti") {
+          durumGoster(o.durum); sureYaz(o.sureler_ms); istatistikGuncelle();
+          if (!altyazi.kullanici) { altyazi.kullanici = ""; altyaziYaz(); }
+        }
+      }
+    }
+  } catch (e) {
+    if (e.name !== "AbortError") ipucu("Hata: " + e.message);
+  } finally {
+    if (aktifIstek === kontrol) aktifIstek = null;
+    akisBitti(tur);
+  }
+}
+function turBitti(tur) {
+  if (gorusme && gorusme.tur === tur && (gorusme.hal === "cevapliyor" || gorusme.hal === "dusunuyor")) {
+    if (gorusme.kalibre) kalibrasyonuBitir();
+    dinlemeyeDon();
+  }
+}
+
+// ---------- Arama ----------
+async function aramaBaslat() {
+  if (gorusme) return;
+  ipucu("");
+  sesHazirla();  // tıklama içinde: tarayıcının otomatik oynatma kuralı
+  let akis;
+  try {
+    akis = await navigator.mediaDevices.getUserMedia(
+      { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (e) {
+    ipucu(e.name === "NotAllowedError"
+      ? "Mikrofon izni verilmedi. Adres çubuğundaki kilit simgesinden mikrofona izin verip tekrar arayın."
+      : "Mikrofon açılamadı: " + e.message);
+    return;
+  }
+  await sesHazirla();
+  const kaynak = ses.createMediaStreamSource(akis);
+  const islemci = ses.createScriptProcessor(2048, 1, 1);  // 48 kHz'te ~43 ms'lik parçalar
+  const sifir = ses.createGain(); sifir.gain.value = 0;    // işlemci çalışsın diye çıkışa bağlı ama duyulmasın
+  islemci.onaudioprocess = (e) => parcaIsle(new Float32Array(e.inputBuffer.getChannelData(0)), ses.sampleRate);
+  kaynak.connect(islemci); islemci.connect(sifir); sifir.connect(ses.destination);
+  gorusme = { akis, kaynak, islemci, sifir, hal: "olcuyor", tur: 0, gurultu: [], olcumMs: 0, esik: VAD.MIN_ESIK,
+              k: VAD.K_VARSAYILAN, kalibre: true, oranlar: [], sessiz: false, basladi: Date.now(),
+              onTampon: [], onTamponMs: 0, ustMs: 0, altMs: 0, calanGecmis: [], parcalar: [], konusmaMs: 0, sessizMs: 0, kayitMs: 0 };
+  halAyarla("olcuyor");
+  $("#ara").classList.add("kapat"); $("#ara").title = "Kapat"; $("#ara-etiket").textContent = "kapat";
+  $("#sessiz").classList.remove("gizli", "aktif"); $("#sessiz-etiket").classList.remove("gizli");
+  gorusme.sayac = setInterval(sayacYaz, 500); sayacYaz();
+  $("#sohbet").innerHTML = ""; $("#araclar").innerHTML = '<span class="senaryo">Henüz araç çağrısı yok.</span>';
+  altyazi.kullanici = altyazi.melodi = ""; altyaziYaz(); durumGoster({ dogrulandi: false });
+  gorusme.oturumHazir = yeniOturum();  // ortam ölçülürken oturum açılsın
+}
+function sayacYaz() {
+  if (!gorusme) return;
+  const sn = Math.floor((Date.now() - gorusme.basladi) / 1000);
+  $("#sayac").textContent = `${String(Math.floor(sn / 60)).padStart(2, "0")}:${String(sn % 60).padStart(2, "0")}`;
+}
+async function yeniOturum() {
   const r = await (await fetch("/api/oturum", { method: "POST" })).json();
-  oturumId = r.oturum_id; sttHazir = r.stt_hazir; ttsMotoru = r.tts_motoru;
-  $("#mikrofon").disabled = !sttHazir;
-  ipucu(sttHazir ? "Mikrofona tıklayıp konuşun, bitince tekrar tıklayın. Boşluk tuşunu basılı tutarak da konuşabilirsiniz."
-                 : "Whisper kurulu değil: yazarak konuşabilirsiniz.");
-  balon("ajan", r.cevap); seslendir(r.cevap, r.ses); istatistikGuncelle();
+  oturumId = r.oturum_id; sttHazir = r.stt_hazir; ttsMotoru = r.tts_motoru; llmMotoru = r.llm_motoru || "gemini"; sttMotoru = r.stt_motoru || sttMotoru;
+  return r;
+}
+async function karsila() {  // ölçüm bitince: karşılamayı çal (bu sırada hoparlör sızıntısı ölçülür)
+  const r = await gorusme.oturumHazir;
+  if (!gorusme) return;
+  if (!r.stt_hazir) ipucu("Whisper kurulu değil: ⌨ ile yazarak konuşabilirsiniz.");
+  const tur = ++turNo; gorusme.tur = tur;
+  oynatmaBaslat(tur, () => turBitti(tur));
+  halAyarla("cevapliyor");
+  altyazi.melodi = r.cevap; altyaziYaz(); balon("ajan", r.cevap);
+  kuyrugaEkle(tur, r.cevap, r.ses); akisBitti(tur);
+  istatistikGuncelle();
+}
+function aramaBitir() {
+  if (!gorusme) return;
+  const { akis, kaynak, islemci, sifir, sayac, basladi } = gorusme; gorusme = null;
+  turNo++; if (aktifIstek) aktifIstek.abort(); sustur();
+  kaynak.disconnect(); islemci.disconnect(); sifir.disconnect(); akis.getTracks().forEach((t) => t.stop());
+  clearInterval(sayac); halkalar(0);
+  const sn = Math.floor((Date.now() - basladi) / 1000);
+  halAyarla("kapali");
+  $("#hal").textContent = `Arama sona erdi · ${String(Math.floor(sn / 60)).padStart(2, "0")}:${String(sn % 60).padStart(2, "0")}`;
+  $("#sayac").textContent = "";
+  $("#ara").classList.remove("kapat"); $("#ara").title = "Melodi'yi ara"; $("#ara-etiket").textContent = "ara";
+  $("#sessiz").classList.add("gizli"); $("#sessiz-etiket").classList.add("gizli");
+  oturumId = null;  // bir sonraki arama yeni oturumla başlar
+}
+function dinlemeyeDon() {
+  if (!gorusme) return;
+  const tur = gorusme.tur;
+  halAyarla("dusunuyor");  // dönüş süresince dinleme (hoparlör kuyruğu kendini tetiklemesin)
+  setTimeout(() => {
+    if (!gorusme || gorusme.tur !== tur) return;
+    Object.assign(gorusme, { parcalar: [], konusmaMs: 0, sessizMs: 0, kayitMs: 0 });
+    halAyarla("dinliyor");
+  }, VAD.DONUS_MS);
+}
+function kalibrasyonuBitir() {
+  const g = gorusme; g.kalibre = false;
+  if (g.oranlar.length < 8) return;  // yeterli ölçüm yoksa varsayılan k kalır
+  const s = g.oranlar.slice().sort((a, b) => a - b), p90 = s[Math.floor(s.length * 0.9)];
+  g.k = Math.min(VAD.K_MAX, Math.max(VAD.K_MIN, p90 * VAD.K_PAY));
+  console.log(`[arama] hoparlör sızıntısı p90=${p90.toFixed(3)}, k=${g.k.toFixed(2)} (${g.oranlar.length} ölçüm)`);
+}
+
+// ---------- Mikrofon parçalarını işle (her ~43 ms) ----------
+function parcaIsle(parca, hz) {
+  const g = gorusme; if (!g) return;
+  let t = 0; for (let i = 0; i < parca.length; i++) t += parca[i] * parca[i];
+  const rms = g.sessiz ? 0 : Math.sqrt(t / parca.length), ms = (parca.length / hz) * 1000;
+
+  if (g.hal === "olcuyor") {  // ortam gürültüsünü ölç, eşiği belirle, sonra karşıla
+    g.gurultu.push(rms); g.olcumMs += ms;
+    if (g.olcumMs >= VAD.OLCUM_MS) {
+      const ort = g.gurultu.reduce((a, b) => a + b, 0) / g.gurultu.length;
+      g.esik = Math.max(VAD.MIN_ESIK, ort * VAD.GURULTU_KAT);
+      console.log(`[arama] gürültü ${ort.toFixed(4)}, eşik ${g.esik.toFixed(4)}`);
+      halAyarla("dusunuyor"); karsila();
+    }
+    return;
+  }
+  if (g.hal === "cevapliyor") {
+    const calan = calanSeviye();
+    g.calanGecmis.push(calan); if (g.calanGecmis.length * ms > VAD.CALAN_PENCERE_MS) g.calanGecmis.shift();
+    const calanTepe = Math.max(...g.calanGecmis);
+    halkalar(calan * 6);
+    if (g.sessiz) return;
+    if (g.kalibre && calanTepe > 0.01) g.oranlar.push(rms / calanTepe);  // hoparlörden mikrofona sızan oran
+    onTamponaEkle(g, parca, ms);
+    ustSay(g, rms > g.esik * VAD.ARA_TABAN_KAT + g.k * calanTepe, ms);
+    if (g.ustMs >= VAD.ARA_GIRME_MS) {  // araya girme: Melodi'yi sustur, kayda başla
+      console.log(`[arama] araya girildi (rms ${rms.toFixed(3)}, çalan ${calanTepe.toFixed(3)}, k ${g.k.toFixed(2)})`);
+      turNo++; g.tur = turNo; if (aktifIstek) aktifIstek.abort(); sustur();
+      if (g.kalibre) g.kalibre = false;  // kullanıcı karşılamada konuştu: ölçüm bozuk, varsayılan k kalsın
+      const onceki = g.onTampon.slice(), oncekiMs = g.onTamponMs, ust = g.ustMs;
+      halAyarla("konusuyor");
+      Object.assign(g, { parcalar: onceki, kayitMs: oncekiMs, konusmaMs: ust, sessizMs: 0 });
+    }
+    return;
+  }
+  halkalar(g.hal === "dinliyor" || g.hal === "konusuyor" ? rms / (g.esik * 3) : 0);
+  if (g.hal === "dusunuyor" || g.sessiz) return;  // Melodi düşünürken dinleme
+  if (g.hal === "dinliyor") {
+    onTamponaEkle(g, parca, ms);
+    ustSay(g, rms > g.esik, ms);
+    if (g.ustMs >= VAD.BASLA_MS) {
+      const onceki = g.onTampon.slice(), oncekiMs = g.onTamponMs, ust = g.ustMs;
+      halAyarla("konusuyor");
+      Object.assign(g, { parcalar: onceki, kayitMs: oncekiMs, konusmaMs: ust, sessizMs: 0 });
+    }
+    return;
+  }
+  if (g.hal === "konusuyor") {
+    g.parcalar.push(parca); g.kayitMs += ms;
+    if (rms > g.esik) { g.konusmaMs += ms; g.sessizMs = 0; } else g.sessizMs += ms;
+    if (g.sessizMs >= VAD.SESSIZLIK_MS || g.kayitMs >= VAD.MAKS_KONUSMA_MS) konusmaBitti(hz);
+  }
+}
+function ustSay(g, ustunde, ms) {  // eşiğin üstünde geçen süre; kısa düşüşleri tolere eder
+  if (ustunde) { g.ustMs += ms; g.altMs = 0; }
+  else if ((g.altMs = (g.altMs || 0) + ms) >= VAD.ARA_TOLERANS_MS) g.ustMs = 0;
+}
+function onTamponaEkle(g, parca, ms) {
+  g.onTampon.push(parca); g.onTamponMs += ms;
+  while (g.onTampon.length > 1 && g.onTamponMs - ms >= VAD.ON_TAMPON_MS) { g.onTampon.shift(); g.onTamponMs -= ms; }
+}
+async function konusmaBitti(hz) {
+  const g = gorusme, { parcalar, konusmaMs } = g;
+  g.parcalar = [];
+  if (konusmaMs < VAD.MIN_KONUSMA_MS) { dinlemeyeDon(); return; }  // öksürük / tık
+  if (!sttHazir || !oturumId) { dinlemeyeDon(); return; }
+  halAyarla("dusunuyor");  // WAV hazırlanırken yeni parça işlenmesin
+  turGonder({ wav: await wavYap(parcalar, hz, 16000) });
 }
 
 async function metinGonder() {
   const metin = $("#metin").value.trim();
-  if (!metin || mesgul) return;
-  $("#metin").value = ""; susun(); mesgul = true; ipucu("Melodi düşünüyor…");
-  try {
-    const r = await fetch("/api/metin", { method: "POST", headers: { "Content-Type": "application/json" },
-                                          body: JSON.stringify({ oturum_id: oturumId, metin }) });
-    if (!r.ok) throw new Error((await r.json()).detail);
-    ipucu(""); sonucIsle(await r.json());
-  } catch (e) { ipucu("Hata: " + e.message); } finally { mesgul = false; }
+  if (!metin) return;
+  $("#metin").value = "";
+  await sesHazirla();
+  if (!oturumId) { const r = await yeniOturum(); balon("ajan", r.cevap); }
+  if (gorusme && gorusme.kalibre) gorusme.kalibre = false;
+  await turGonder({ metin });
 }
 
-// ---- Mikrofon: sesi 16 kHz tek kanal WAV olarak kaydeder (Whisper'ın beklediği biçim) ----
-async function kayitBaslat() {
-  if (kayit || mesgul || !sttHazir) return;
-  susun();
-  const akis = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-  const ctx = new AudioContext();
-  const kaynak = ctx.createMediaStreamSource(akis);
-  const islemci = ctx.createScriptProcessor(4096, 1, 1);
-  const parcalar = [];
-  islemci.onaudioprocess = (e) => parcalar.push(new Float32Array(e.inputBuffer.getChannelData(0)));
-  kaynak.connect(islemci); islemci.connect(ctx.destination);
-  kayit = { akis, ctx, islemci, kaynak, parcalar };
-  $("#mikrofon").classList.add("kayitta"); ipucu("Dinliyorum… bitince tekrar tıklayın.");
-}
-
-async function kayitBitir() {
-  if (!kayit) return;
-  const { akis, ctx, islemci, kaynak, parcalar } = kayit; kayit = null;
-  kaynak.disconnect(); islemci.disconnect(); akis.getTracks().forEach((t) => t.stop());
-  $("#mikrofon").classList.remove("kayitta");
-  const wav = wavYap(parcalar, ctx.sampleRate, 16000); ctx.close();
-  mesgul = true; ipucu("Melodi düşünüyor…");
-  try {
-    const form = new FormData(); form.append("oturum_id", oturumId); form.append("ses", wav, "ses.wav");
-    const r = await fetch("/api/ses", { method: "POST", body: form });
-    if (!r.ok) throw new Error((await r.json()).detail);
-    ipucu(""); sonucIsle(await r.json());
-  } catch (e) { ipucu("Hata: " + e.message); } finally { mesgul = false; }
-}
-
-function wavYap(parcalar, kaynakHz, hedefHz) {
+// Kaydedilen sesi 16 kHz tek kanal WAV'a çevirir (Whisper'ın beklediği biçim).
+// Örnek hızı düşürmeyi tarayıcının kendi yeniden örnekleyicisi (OfflineAudioContext) yapar:
+// düşük geçiren filtresi olduğu için yüksek frekanslar bozulma (aliasing) yaratmaz, Whisper daha temiz ses alır.
+async function wavYap(parcalar, kaynakHz, hedefHz) {
   const uzunluk = parcalar.reduce((t, p) => t + p.length, 0);
   const tum = new Float32Array(uzunluk); let o = 0;
   for (const p of parcalar) { tum.set(p, o); o += p.length; }
-  // Basit örnek hızı düşürme (ör. 48 kHz -> 16 kHz): her hedef örnek için aralığın ortalaması
-  const oran = kaynakHz / hedefHz, n = Math.floor(tum.length / oran), pcm = new Int16Array(n);
-  for (let i = 0; i < n; i++) {
-    const bas = Math.floor(i * oran), son = Math.min(Math.floor((i + 1) * oran), tum.length);
-    let t = 0; for (let j = bas; j < son; j++) t += tum[j];
-    const v = Math.max(-1, Math.min(1, t / Math.max(1, son - bas)));
+  const oc = new OfflineAudioContext(1, Math.max(1, Math.ceil((tum.length * hedefHz) / kaynakHz)), hedefHz);
+  const tampon = oc.createBuffer(1, tum.length, kaynakHz); tampon.copyToChannel(tum, 0);
+  const kaynak = oc.createBufferSource(); kaynak.buffer = tampon; kaynak.connect(oc.destination); kaynak.start();
+  const ornekler = (await oc.startRendering()).getChannelData(0);
+  const pcm = new Int16Array(ornekler.length);
+  for (let i = 0; i < ornekler.length; i++) {
+    const v = Math.max(-1, Math.min(1, ornekler[i]));
     pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
   }
   const b = new DataView(new ArrayBuffer(44 + pcm.length * 2));
@@ -232,16 +619,17 @@ function wavYap(parcalar, kaynakHz, hedefHz) {
   return new Blob([b], { type: "audio/wav" });
 }
 
-$("#mikrofon").onclick = () => (kayit ? kayitBitir() : kayitBaslat());
+$("#ara").onclick = () => (gorusme ? aramaBitir() : aramaBaslat());
+$("#sessiz").onclick = () => {
+  if (!gorusme) return;
+  gorusme.sessiz = !gorusme.sessiz;
+  $("#sessiz").classList.toggle("aktif", gorusme.sessiz);
+  if (gorusme.sessiz && gorusme.hal === "konusuyor") dinlemeyeDon();
+  else halAyarla(gorusme.hal);
+};
+$("#klavye").onclick = () => { $("#yaz").classList.toggle("acik"); $("#klavye").classList.toggle("aktif"); if ($("#yaz").classList.contains("acik")) $("#metin").focus(); };
 $("#metin").addEventListener("keydown", (e) => { if (e.key === "Enter") metinGonder(); });
-$("#yeni").onclick = yeniCagri;
-document.addEventListener("keydown", (e) => {
-  if (e.code === "Space" && !e.repeat && document.activeElement !== $("#metin")) { e.preventDefault(); kayitBaslat(); }
-});
-document.addEventListener("keyup", (e) => {
-  if (e.code === "Space" && document.activeElement !== $("#metin")) { e.preventDefault(); kayitBitir(); }
-});
-yeniCagri();
+istatistikGuncelle();
 </script>
 </body>
 </html>

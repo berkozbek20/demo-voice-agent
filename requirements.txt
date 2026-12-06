@@ -4,6 +4,7 @@ uvicorn>=0.30
 google-genai>=1.0
 numpy
 python-dotenv
+python-multipart  # FastAPI ses yükleme (form) için
 pytest
 httpx
 

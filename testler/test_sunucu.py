@@ -3,6 +3,11 @@
 import os
 
 os.environ.setdefault("GEMINI_API_KEY", "test-anahtari")
+# Testte gerçek Whisper ve FreyaTTS yüklenmesin (indirme ve yükleme dakikalar sürer)
+os.environ["STT_MOTORU"] = "kapali"
+os.environ["TTS_MOTORU"] = "tarayici"
+# .env'de Groq seçili olsa bile testler sahte Gemini ile ve internete çıkmadan çalışsın
+os.environ["LLM_MOTORU"] = "gemini"
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -35,3 +40,23 @@ def test_oturum_ve_metin_turu(tmp_path, monkeypatch):
 def test_bilinmeyen_oturum_404():
     with TestClient(sunucu.app) as c:
         assert c.post("/api/metin", json={"oturum_id": "yok", "metin": "selam"}).status_code == 404
+
+
+def test_akisli_tur_olaylari(tmp_path, monkeypatch):
+    import json
+
+    monkeypatch.setattr(sunucu, "KAYIT", tmp_path / "cagrilar.jsonl")
+    with TestClient(sunucu.app) as c:
+        oid = c.post("/api/oturum").json()["oturum_id"]
+        sunucu.oturumlar[oid].istemci = SahteModel([
+            yanit_arac("urun_ara", {"sorgu": "ukulele"}),
+            yanit_metin("Kala soprano ukulele 2.800 TL. Stokta var, ister misiniz?"),
+        ])
+        r = c.post("/api/akis", data={"oturum_id": oid, "metin": "Ukulele var mı?"})
+        olaylar = [json.loads(s) for s in r.text.splitlines()]
+        assert [o["tip"] for o in olaylar] == ["kullanici", "cumle", "arac", "cumle", "cumle", "bitti"]
+        assert olaylar[1]["metin"] == sunucu.ARA_CUMLE and olaylar[1]["ara"]
+        assert olaylar[3]["metin"] == "Kala soprano ukulele 2.800 TL."
+        assert {"stt", "llm", "tts", "ilk_ses", "toplam"} == set(olaylar[-1]["sureler_ms"])
+        ist = c.get("/api/istatistik").json()
+        assert ist["tur"] == 1 and ist["ortalama_ms"]["ilk_ses"] is not None

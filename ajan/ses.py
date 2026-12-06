@@ -20,9 +20,13 @@ from pathlib import Path
 
 import numpy as np
 
+from ajan.telaffuz import telaffuz_uygula
+
 KOK = Path(__file__).resolve().parent.parent
 # Whisper'a alan kelimelerini önceden vermek, marka ve terimleri doğru yazmasına yardım eder.
-STT_IPUCU = "Nota Müzik. Sipariş numaram 10234. Taksit, iade, Yamaha, Fender, Roland, Pearl, Korg, ukulele."
+STT_IPUCU = ("Nota Müzik. Sipariş numaram 40103, telefonumun son dört hanesi 2026. Siparişler 40101, 40102, "
+             "40104, 10234, 10236, 20411, 30587. Taksit, iade, kargo, Liman Kart, amfi. "
+             "Yamaha, Fender, Roland, Korg, Pearl, Kala, Ernie Ball, ukulele, piyano, gitar, davul.")
 
 
 # ---------- Rakamları Türkçe okunuşa çevirme (TTS için) ----------
@@ -53,9 +57,77 @@ def sayi_oku(n: int) -> str:
     return " ".join(parcalar)
 
 
+_SIRA_EKI = {"bir": "inci", "iki": "nci", "üç": "üncü", "dört": "üncü", "beş": "inci", "altı": "ncı", "yedi": "nci",
+             "sekiz": "inci", "dokuz": "uncu", "on": "uncu", "yirmi": "nci", "otuz": "uncu", "kırk": "ıncı",
+             "elli": "nci", "altmış": "ıncı", "yetmiş": "inci", "seksen": "inci", "doksan": "ıncı", "yüz": "üncü",
+             "bin": "inci"}
+
+
+def sira_oku(n: int) -> str:
+    """3 -> 'üçüncü', 21 -> 'yirmi birinci'"""
+    oku = sayi_oku(n)
+    son = oku.split()[-1]
+    kok = "dörd" if son == "dört" else son
+    return oku[: len(oku) - len(son)] + kok + _SIRA_EKI.get(son, "")
+
+
+def rakam_rakam(rakamlar: str) -> str:
+    """'4567' -> 'dört beş altı yedi' (telefon haneleri böyle okunur)"""
+    return " ".join("sıfır" if r == "0" else _BIRLER[int(r)] for r in rakamlar)
+
+
+_AY_ADLARI = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
+_TARIH = re.compile(r"\b(\d{1,2})[./](\d{1,2})[./](\d{4})\b")
+_SAAT = re.compile(r"\b([01]?\d|2[0-3])[:.]([0-5]\d)\b(?![.,]\d)")
+# '3. taksit' gibi sıra sayıları (ardından küçük harfle başlayan kelime gelir)
+_SIRA = re.compile(r"(?<![\w.,])(\d{1,3})\.(?=\s+[a-zçğıöşü])")
+# Telefonun son 4 hanesi: '*******4567', 'son 4 hanesi 4567', 'sonu 4567 ile' -> rakam rakam
+_HANE = re.compile(r"(\*+|(?:hanesi|haneniz|haneleri|hane|sonu)\s+)(\d{4})\b")
 _PARA = re.compile(r"(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?\s*(?:TL|₺|lira)\b")
 # Harfe bitişik rakamlar (F310, FP-30X gibi model adları) olduğu gibi bırakılır.
 _SAYI = re.compile(r"(?<![\w-])(?:\d{1,3}(?:\.\d{3})+|\d+)(?![\w-])")
+
+
+_HARF = "A-Za-zÇĞİÖŞÜçğıöşü"
+# Tireli kod: içinde harf olan, tireyle bağlı parçalar (FP-30X, WH-1000XM5, NM-2024-0457, Wi-Fi)
+_KOD = re.compile(rf"(?<![\w-])(?=[\w-]*[{_HARF}])[\w]+(?:-[\w]+)+(?![\w-])")
+# Sayı aralığı: 3-6, 10.000-15.000, 10:00-20:00, 12–13 (üçüncü bir tireli grup değilse: telefon vb. değil)
+_ARALIK = re.compile(r"(?<![\w.,:-])(\d[\d.,:]*)\s?[-–]\s?(\d[\d.,:]*)(?![\w-]|[.,:]\d|\s?[-–]\s?\d)")
+
+
+def _kod_oku(m: re.Match) -> str:
+    """'FP-30X' -> 'FP 30 X', 'NM-2024-0457' -> 'NM 2024 sıfır dört beş yedi'."""
+    parcalar = []
+    for parca in m.group().split("-"):
+        for p in re.findall(rf"\d+|[{_HARF}]+|\w+", parca):
+            # baştaki sıfır ya da uzun rakam dizisi (sipariş/seri no) rakam rakam okunur
+            parcalar.append(rakam_rakam(p) if p.isdigit() and (p[0] == "0" and len(p) > 1 or len(p) >= 5) else p)
+    return " ".join(parcalar)
+
+
+def isaretleri_oku(metin: str) -> str:
+    """Seslendiricilerin harf harf okuduğu ya da 'tire', 'eğik çizgi' diye okuduğu işaretleri düzeltir."""
+    # LLM'ler görünüşü aynı farklı tireler yazıyor (ör. '2‑3' içindeki bölünmez tire U+2011): hepsi tek tip
+    metin = re.sub("[\u2010\u2011\u2012\u2212\ufe63\uff0d]", "-", metin)
+    metin = re.sub("[\u2013\u2014\u2015\ufe58]", "–", metin)
+    metin = re.sub(r"(?<![\w-])\d+(?:-\d+){2,}(?![\w-])",            # 0532-123-45-67 -> rakam rakam
+                   lambda m: ", ".join(rakam_rakam(g) for g in m.group().split("-")), metin)
+    metin = _ARALIK.sub(r"\1 ile \2", metin)                       # 3-6 ay -> 3 ile 6 ay
+    metin = _KOD.sub(_kod_oku, metin)                                 # FP-30X -> FP 30 X
+    metin = re.sub(r"\s*[–—]\s*|\s+-\s+", ", ", metin)              # cümle içi tire -> kısa es
+    metin = re.sub(r"(?<![\w.,])-(?=\d)", "eksi ", metin)             # -5 -> eksi 5
+    metin = re.sub(r"\b24/7\b", "7 gün 24 saat", metin)
+    metin = re.sub(r"(?<![\d/])(\d+)/(\d+)(?![\d/])", r"\1 bölü \2", metin)  # 1/2 (tarih değil: o _TARIH'te)
+    metin = re.sub(rf"(?<=[{_HARF}])\s*/\s*(?=[{_HARF}])", " ya da ", metin)  # gitar/bas -> gitar ya da bas
+    metin = re.sub(r"(\d)\s+[xX×]\s+(?=\d)", r"\1 çarpı ", metin)            # 3 x 4 -> 3 çarpı 4
+    metin = re.sub(r"\b(\d+)[x×](?=\s+[a-zçğıöşü])", r"\1 kez", metin)    # 3x taksit -> 3 kez taksit
+    metin = re.sub(r"#(\d+)", r"\1 numara", metin)                  # #1 -> 1 numara
+    metin = re.sub(r"\s*&\s*", " ve ", metin)
+    metin = re.sub(r"\s*\(\s*", ", ", metin)                          # parantez -> kısa es
+    metin = re.sub(r"\s*\)\s*(?=[.!?,]|$)", "", metin)
+    metin = re.sub(r"\s*\)\s*", ", ", metin)
+    metin = re.sub(r"^,\s*|,\s*(?=[,.!?])", "", metin.strip())       # baştaki / üst üste virgül
+    return re.sub(r"\s{2,}", " ", metin)
 
 
 def seslendirmeye_hazirla(metin: str) -> str:
@@ -66,38 +138,102 @@ def seslendirmeye_hazirla(metin: str) -> str:
             kurus = int(m.group(2).ljust(2, "0"))
             return f"{lira} lira {sayi_oku(kurus)} kuruş" if kurus else f"{lira} lira"
         return f"{lira} lira"
+    # "42 000 TL" (binlik ayıracı boşluk) -> "42.000 TL"
+    metin = re.sub(r"(?<!\d)(\d{1,3})(?:[\u202f\u00a0 ](\d{3}))+(?!\d)",
+                   lambda m: re.sub(r"[\u202f\u00a0 ]", ".", m.group()), metin) if re.search(r"\d[\u202f\u00a0]\d", metin) else metin
+    metin = metin.replace("\u202f", " ").replace("\u00a0", " ")
+    metin = telaffuz_uygula(metin)  # marka okunuşları: sadece sese giden metinde
+    metin = _TARIH.sub(lambda m: f"{int(m.group(1))} {_AY_ADLARI[int(m.group(2)) - 1]} {m.group(3)}"
+                       if 1 <= int(m.group(2)) <= 12 else m.group(), metin)  # 12/12/2026 '/' kuralından önce
+    metin = isaretleri_oku(metin)
+    metin = _TARIH.sub(lambda m: f"{int(m.group(1))} {_AY_ADLARI[int(m.group(2)) - 1]} {m.group(3)}"
+                       if 1 <= int(m.group(2)) <= 12 else m.group(), metin)
+    metin = _HANE.sub(lambda m: ("" if m.group(1).startswith("*") else m.group(1)) + rakam_rakam(m.group(2)), metin)
     metin = _PARA.sub(para, metin)
+    metin = _SAAT.sub(lambda m: f"{sayi_oku(int(m.group(1)))} {'buçuk' if m.group(2) == '30' else sayi_oku(int(m.group(2))) if m.group(2) != '00' else ''}".strip(), metin)
+    metin = _SIRA.sub(lambda m: sira_oku(int(m.group(1))), metin)
     metin = re.sub(r"%\s*(\d+)", lambda m: f"yüzde {m.group(1)}", metin)
     metin = _SAYI.sub(lambda m: sayi_oku(int(m.group().replace(".", ""))), metin)
+    # Son güvenlik geçişi: hiçbir kurala uymayan tire kalırsa okunmasın (EMA "tire"/"eksi" der)
+    metin = re.sub(r"\s*–\s*", ", ", metin)
+    metin = re.sub(r"(?<=\w)-(?=\w)", " ", metin)
+    metin = re.sub(r"\s*-+\s*", " ", metin).strip()
     return metin.replace("*", "")
 
 
 # ---------- STT ----------
 
+GROQ_STT_ADRES = "https://api.groq.com/openai/v1/audio/transcriptions"
+
+
+def groq_yaziya_cevir(wav_baytlari: bytes, model: str, ipucu: str) -> str:
+    """Sesi Groq'un Whisper API'sine gönderip metni döner (ses bilgisayardan çıkar)."""
+    import httpx
+    anahtar = os.environ.get("GROQ_API_KEY", "").strip().strip("\"'`").strip()
+    yanit = httpx.post(GROQ_STT_ADRES, headers={"Authorization": f"Bearer {anahtar}"}, timeout=20,
+                       files={"file": ("ses.wav", wav_baytlari, "audio/wav")},
+                       data={"model": model, "language": "tr", "prompt": ipucu,
+                             "response_format": "json", "temperature": "0"})
+    if yanit.status_code >= 400:
+        raise RuntimeError(f"Groq STT {yanit.status_code}: {yanit.text[:200]}")
+    return yanit.json().get("text", "").strip()
+
+
 class Kulak:
-    """Konuşmayı yazıya çevirir (Speech-to-Text)."""
+    """Konuşmayı yazıya çevirir (Speech-to-Text).
+
+    STT_MOTORU: groq (Groq'un Whisper API'si, hızlı ve daha doğru; ses Groq'a gider) |
+    yerel (bilgisayardaki Whisper) | kapali. Verilmezse GROQ_API_KEY varsa groq, yoksa yerel.
+    Groq hata verirse o tur yerel Whisper'a düşülür; yerel model ancak o zaman belleğe yüklenir.
+    """
 
     def __init__(self):
-        self.motor = None
+        self.motor = None        # groq | mlx | faster
         self.model = None
+        self.yerel = None        # yerel Whisper: mlx | faster (yüklendiyse)
+        self.groq_cevir = groq_yaziya_cevir  # testlerde sahtesiyle değiştirilir
+        istenen = os.environ.get("STT_MOTORU", "").strip().lower()
+        if istenen == "kapali":  # testlerde model indirilmesin diye
+            return
+        groq_anahtar = os.environ.get("GROQ_API_KEY", "").strip().strip("\"'`").strip()
+        if istenen == "groq" or (not istenen and groq_anahtar):
+            if groq_anahtar:
+                self.motor = "groq"
+                self.model = os.environ.get("STT_GROQ_MODEL", "whisper-large-v3")
+                return
+            print("[ses] STT_MOTORU=groq ama GROQ_API_KEY yok: yerel Whisper kullanılacak.")
+        self._yerel_yukle()
+        self.motor = self.yerel
+
+    def _yerel_yukle(self) -> bool:
+        if self.yerel:
+            return True
         try:
             import mlx_whisper  # noqa: F401  (Apple çipli Mac)
-            self.motor = "mlx"
-            self.model = os.environ.get("STT_MODEL", "mlx-community/whisper-large-v3-turbo")
+            self.yerel = "mlx"
+            self.yerel_model = os.environ.get("STT_MODEL", "mlx-community/whisper-large-v3-turbo")
         except ImportError:
             try:
                 from faster_whisper import WhisperModel
-                self.motor = "faster"
                 # Windows/Linux: NVIDIA GPU varsa "cuda" seçilebilir; varsayılan CPU'da int8 (her bilgisayarda çalışır).
                 cihaz = os.environ.get("STT_CIHAZ", "cpu")
                 self._fw = WhisperModel(os.environ.get("STT_MODEL_CPU", "small"), device=cihaz,
                                         compute_type="float16" if cihaz == "cuda" else "int8")
+                self.yerel = "faster"
             except ImportError:
                 print("[ses] Whisper kurulu değil: sesli giriş kapalı, yazıyla konuşulabilir.")
+                return False
+        if self.motor is None:
+            self.model = getattr(self, "yerel_model", os.environ.get("STT_MODEL_CPU", "small"))
+        return True
 
     @property
     def hazir(self) -> bool:
         return self.motor is not None
+
+    @property
+    def etiket(self) -> str:
+        return {"groq": "Groq Whisper", "mlx": "Whisper, yerel", "faster": "Whisper, yerel"}.get(self.motor, "yok")
 
     def yaziya_cevir(self, wav_baytlari: bytes) -> str:
         """Tarayıcıdan gelen 16 kHz, tek kanal WAV sesini yazıya çevirir."""
@@ -105,19 +241,30 @@ class Kulak:
             ses = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768.0
         if ses.size < 1600:  # 0,1 saniyeden kısa
             return ""
-        if self.motor == "mlx":
+        if self.motor == "groq":
+            try:
+                return self.groq_cevir(wav_baytlari, self.model, STT_IPUCU)
+            except Exception as e:
+                print(f"[ses] Groq STT hatası, yerel Whisper'a geçildi: {e!r}")
+                if not self._yerel_yukle():
+                    return ""
+        return self._yerel_cevir(ses)
+
+    def _yerel_cevir(self, ses: np.ndarray) -> str:
+        if self.yerel == "mlx":
             import mlx_whisper
-            sonuc = mlx_whisper.transcribe(ses, path_or_hf_repo=self.model, language="tr",
+            sonuc = mlx_whisper.transcribe(ses, path_or_hf_repo=self.yerel_model, language="tr",
                                            initial_prompt=STT_IPUCU, temperature=0.0)
             return sonuc["text"].strip()
-        if self.motor == "faster":
+        if self.yerel == "faster":
             parcalar, _ = self._fw.transcribe(ses, language="tr", initial_prompt=STT_IPUCU, beam_size=1)
             return " ".join(p.text for p in parcalar).strip()
         raise RuntimeError("STT motoru yok")
 
     def isit(self):
-        """İlk istekte modelin indirilip yüklenmesini beklememek için sunucu açılırken bir kez çalıştırılır."""
-        if self.hazir:
+        """İlk istekte modelin indirilip yüklenmesini beklememek için sunucu açılırken bir kez çalıştırılır.
+        Groq kullanılırken yerel model belleğe yüklenmez."""
+        if self.hazir and self.motor != "groq":
             sessizlik = io.BytesIO()
             with wave.open(sessizlik, "wb") as w:
                 w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
@@ -130,6 +277,67 @@ class Kulak:
 FREYA_MODEL = "freyavoice/freya-tts"   # FreyaTTS-small, Apache-2.0
 FREYA_HZ = 48000
 _CUMLE = re.compile(r"(?<=[.!?…])\s+")
+
+
+# Freya'da sesi gürültü tohumu belirler (9 = Leyla) ve hep 9 kullanılır. Ölçüm: küçük harfle
+# başlayan metin ("altı taksitte…", parçalara bölünmüş "toplam…") sesi çökertip kalın/erkeksi
+# yapıyor; aynı metin büyük harfle başlayınca Leyla. Bu yüzden her parça büyük harfle başlatılır.
+SESLI_ORAN_MIN = 0.70   # iyi çıktılarda %87+, çökenlerde %15-59
+KADIN_F0_MIN = 200.0    # Leyla ~270-300 Hz, çökenler ~100-160 Hz
+
+
+def buyuk_harfle_baslat(metin: str) -> str:
+    """Türkçe kurallı: i -> İ, ı -> I."""
+    for i, ch in enumerate(metin):
+        if ch.isalpha():
+            buyuk = {"i": "İ", "ı": "I"}.get(ch, ch.upper())
+            return metin[:i] + buyuk + metin[i + 1:]
+    return metin
+
+
+def ses_kalitesi(wav: np.ndarray, hz: int = FREYA_HZ) -> tuple[float, float]:
+    """(sesli kare oranı, medyan F0 Hz). Otokorelasyonla ~10 ms; pyin'den ~100 kat hızlı."""
+    adim = max(1, hz // 16000)
+    y = np.asarray(wav, dtype=np.float32)
+    y = y[: len(y) // adim * adim].reshape(-1, adim).mean(1)
+    n, h = 640, 320  # 40 ms pencere, 20 ms kayma (16 kHz)
+    if len(y) < n:
+        return 0.0, 0.0
+    kare = np.lib.stride_tricks.sliding_window_view(y, n)[::h]
+    enerji = np.sqrt((kare ** 2).mean(1))
+    aktif = enerji > max(1e-3, 0.05 * float(enerji.max()))
+    if not aktif.any():
+        return 0.0, 0.0
+    kare = kare - kare.mean(1, keepdims=True)
+    ac = np.fft.irfft(np.abs(np.fft.rfft(kare, 2 * n)) ** 2)[:, :n]
+    ac = ac / (ac[:, :1] + 1e-9)
+    gecikme = ac[:, 40:200]  # 80-400 Hz
+    sesli = aktif & (gecikme.max(1) > 0.45)
+    f0 = float(np.median(16000 / (gecikme.argmax(1)[sesli] + 40))) if sesli.any() else 0.0
+    return float(sesli.sum() / aktif.sum()), f0
+
+
+def leyla_mi(wav: np.ndarray, hz: int = FREYA_HZ) -> bool:
+    oran, f0 = ses_kalitesi(wav, hz)
+    return oran >= SESLI_ORAN_MIN and f0 >= KADIN_F0_MIN
+
+
+def leyla_sentez(sentez, metin: str, steps: int, seed: int):
+    """Tohum hiç değişmez (ses hep Leyla). Önce büyük harfli metin; yine çökerse noktalama
+    değiştirilmiş hâli denenir, olmazsa en iyi çıkan kullanılır."""
+    ana = buyuk_harfle_baslat(metin.strip())
+    govde = ana.rstrip(",;:.!? ")
+    denemeler = [ana] + [d for d in (govde + ".", govde + "!") if d != ana]
+    en_iyi, en_iyi_puan = None, -1.0
+    for d in denemeler:
+        wav = sentez(d, steps=steps, seed=seed)
+        oran, f0 = ses_kalitesi(wav)
+        if oran >= SESLI_ORAN_MIN and f0 >= KADIN_F0_MIN:
+            return wav
+        puan = oran * min(1.0, f0 / KADIN_F0_MIN)
+        if puan > en_iyi_puan:
+            en_iyi, en_iyi_puan = wav, puan
+    return en_iyi
 
 
 def cumlelere_bol(metin: str) -> list[str]:
@@ -147,11 +355,28 @@ def _wav_yaz(ornekler: np.ndarray, hz: int) -> bytes:
     return cikti.getvalue()
 
 
+def _freya_cihazi() -> str:
+    """FREYA_CIHAZ verilmemişse en hızlı cihazı seç: NVIDIA (cuda) > Apple çip (mps) > cpu."""
+    istenen = os.environ.get("FREYA_CIHAZ", "").strip().lower()
+    if istenen and istenen != "otomatik":
+        return istenen
+    os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")  # MPS'te olmayan işlem CPU'ya düşsün
+    try:
+        import torch
+        if torch.cuda.is_available():
+            return "cuda"
+        if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
+            return "mps"
+    except Exception:
+        pass
+    return "cpu"
+
+
 class Agiz:
     """Yazıyı konuşmaya çevirir (Text-to-Speech).
 
-    Sıra: FreyaTTS (varsayılan) -> Piper (yedek) -> tarayıcının sesi.
-    TTS_MOTORU ortam değişkeniyle seçilebilir: freya | piper | tarayici
+    Sıra: FreyaTTS (varsayılan) ya da EMA Lightning -> Piper (yedek) -> tarayıcının sesi.
+    TTS_MOTORU ortam değişkeniyle seçilebilir: freya | ema | piper | tarayici
     """
 
     def __init__(self):
@@ -160,7 +385,9 @@ class Agiz:
         istenen = os.environ.get("TTS_MOTORU", "freya")
         if istenen == "freya":
             self._freya_yukle()
-        if self.motor is None and istenen in ("freya", "piper"):
+        elif istenen == "ema":
+            self._ema_yukle()
+        if self.motor is None and istenen in ("freya", "ema", "piper"):
             self._piper_yukle()
 
     def _freya_yukle(self):
@@ -173,13 +400,78 @@ class Agiz:
         except ImportError:
             print("[ses] FreyaTTS bulunamadı (FreyaTTS klasörü yok ya da bağımlılıklar eksik). Piper denenecek.")
             return
+        model_adi = os.environ.get("FREYA_MODEL", FREYA_MODEL)
+        cihaz = _freya_cihazi()
         try:
-            cihaz = os.environ.get("FREYA_CIHAZ", "cpu")  # NVIDIA GPU varsa (Windows/Linux) cuda; Mac'te cpu
-            self.ses = FreyaTTS.from_pretrained(os.environ.get("FREYA_MODEL", FREYA_MODEL), device=cihaz)
-            self.freya_adim = int(os.environ.get("FREYA_ADIM", "32"))  # az adım = hızlı, biraz daha düşük kalite
-            self.motor = "freya"
+            try:
+                self.ses = FreyaTTS.from_pretrained(model_adi, device=cihaz)
+            except Exception:
+                if cihaz == "cpu":
+                    raise
+                print(f"[ses] FreyaTTS {cihaz} üzerinde açılamadı, CPU'ya geçiliyor")
+                cihaz = "cpu"
+                self.ses = FreyaTTS.from_pretrained(model_adi, device=cihaz)
         except Exception as e:
             print(f"[ses] FreyaTTS yüklenemedi: {e!r}. Piper denenecek.")
+            return
+        # FreyaTTS'in kendi tekrar denemesi başka tohumlara (10-12, erkek sesler) geçiyordu: kapalı.
+        # Yerine tohum hep 9 (Leyla) + büyük harf + hızlı çöküş kontrolü (leyla_sentez).
+        self.ses._voiced_ok = lambda wav: True
+        _asil = self.ses._synth_one
+        self.ses._synth_one = lambda metin, steps=32, seed=None: leyla_sentez(
+            _asil, metin, steps, self.ses.seed if seed is None else seed)
+        # FreyaTTS sesi gürültüden adım adım "temizleyerek" üretir: az adım = hızlı, çok adım = biraz daha temiz ses.
+        try:  # "4.5" gibi küsuratlı ya da hatalı değerde çökmesin
+            self.freya_adim = max(1, round(float(os.environ.get("FREYA_ADIM", "16"))))
+        except ValueError:
+            print("[ses] FREYA_ADIM sayı değil, 16 kullanılıyor.")
+            self.freya_adim = 16
+        self.freya_cihaz = cihaz
+        self.motor = "freya"
+        try:
+            self.ses.synthesize("Merhaba.", steps=self.freya_adim)  # ısınma
+            print(f"[ses] FreyaTTS hazır ({cihaz}, {self.freya_adim} adım)")
+        except Exception as e:
+            print(f"[ses] FreyaTTS ısınma başarısız ({cihaz}): {e!r}")
+
+    def _ema_yukle(self):
+        # EMA Lightning: isteğe bağlı pip paketi (pip install ema-lightning), ağırlıklar ~34 MB HF'den iner.
+        try:
+            from ema_lightning import EMA
+        except ImportError:
+            print("[ses] EMA Lightning kurulu değil (pip install ema-lightning). Piper denenecek.")
+            return
+        # Ölçüm (M1): EMA küçük bir model; CPU'da mps'ten hızlı (selamlama 0,25 s'ye 1,1 s), yüklemesi de
+        # 1 s'ye 11 s. Bu yüzden otomatikte NVIDIA varsa cuda, yoksa cpu; mps yalnızca EMA_CIHAZ=mps ile.
+        cihaz = os.environ.get("EMA_CIHAZ", "").strip().lower() or "otomatik"
+        if cihaz == "otomatik":
+            cihaz = "cuda" if _freya_cihazi() == "cuda" else "cpu"
+        try:
+            try:
+                self.ses = EMA(device=cihaz)
+                self.ses.say("Merhaba.", seed=self.ema_tohum)  # ısınma; mps'te bir sorun varsa burada çıkar
+            except Exception:
+                if cihaz == "cpu":
+                    raise
+                print(f"[ses] EMA Lightning {cihaz} üzerinde çalışmadı, CPU'ya geçiliyor")
+                cihaz = "cpu"
+                self.ses = EMA(device=cihaz)
+                self.ses.say("Merhaba.", seed=self.ema_tohum)
+        except Exception as e:
+            print(f"[ses] EMA Lightning yüklenemedi: {e!r}. Piper denenecek.")
+            self.ses = None
+            return
+        self.ema_cihaz = cihaz
+        self.motor = "ema"
+        print(f"[ses] EMA Lightning hazır ({cihaz})")
+
+    @property
+    def ema_tohum(self) -> int:
+        """EMA her çağrıda rastgele tohum seçiyor; sabit tohum = her cümlede aynı ses."""
+        try:
+            return int(os.environ.get("EMA_TOHUM", "1"))
+        except ValueError:
+            return 1
 
     def _piper_yukle(self):
         ad = os.environ.get("PIPER_SES", "tr_TR-dfki-medium")
@@ -206,11 +498,23 @@ class Agiz:
         """Metni WAV ses baytlarına çevirir. Hiçbir motor yoksa None döner."""
         metin = seslendirmeye_hazirla(metin)
         if self.motor == "freya":
+            # Her cümle ayrı seslendirilir: tek parça verilince modelin süre tahmini kısa kalıp
+            # cümleyi sıkıştırıyor ("ben Melodi" -> "de hoş gel"). Uzun cümleyi FreyaTTS kendisi böler.
+            cumleler = cumlelere_bol(metin)
+            if not cumleler:
+                return None
+            es = np.zeros(int(0.25 * FREYA_HZ), dtype=np.float32)
             parcalar = []
-            sessizlik = np.zeros(int(FREYA_HZ * 0.15), dtype=np.float32)  # cümleler arası kısa es
-            for cumle in cumlelere_bol(metin):
-                parcalar += [np.asarray(self.ses.synthesize(cumle, steps=self.freya_adim), dtype=np.float32), sessizlik]
-            return _wav_yaz(np.concatenate(parcalar), FREYA_HZ) if parcalar else None
+            for c in cumleler:
+                parcalar += [np.asarray(self.ses.synthesize(c, steps=self.freya_adim), dtype=np.float32), es]
+            return _wav_yaz(np.concatenate(parcalar[:-1]), FREYA_HZ)
+        if self.motor == "ema":
+            # Rakamları EMA kendi normalleştiricisiyle okuyor; tarih/saat/son 4 hane gibi bizim
+            # kurallarımız seslendirmeye_hazirla'da yazıya döndüğü için çift dönüşüm olmuyor.
+            if not metin.strip():
+                return None
+            konusma = self.ses.say(metin, seed=self.ema_tohum)
+            return _wav_yaz(np.asarray(konusma.audio, dtype=np.float32), int(konusma.sample_rate))
         if self.motor == "piper":
             cikti = io.BytesIO()
             with wave.open(cikti, "wb") as w:
