@@ -1,0 +1,16 @@
+# Ortak
+fastapi>=0.115
+uvicorn>=0.30
+google-genai>=1.0
+numpy
+python-dotenv
+pytest
+httpx
+
+# Ses. Mac (Apple çip) mlx-whisper, Windows/Linux/Intel Mac faster-whisper kullanır. Kurulmazsa sunucu yine çalışır: STT yerine yazı kutusu,
+# TTS yerine tarayıcının kendi Türkçe sesi kullanılır.
+# FreyaTTS pip paketi değil: README'deki gibi FreyaTTS/ klasörüne klonlanıp
+# kendi requirements.txt dosyasıyla kurulur. piper-tts ise yedek seslendirme.
+mlx-whisper ; sys_platform == "darwin" and platform_machine == "arm64"
+faster-whisper ; sys_platform != "darwin" or platform_machine != "arm64"
+piper-tts
