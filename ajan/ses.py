@@ -20,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ajan.dil import tur_dili
 from ajan.telaffuz import telaffuz_uygula
 
 KOK = Path(__file__).resolve().parent.parent
@@ -27,6 +28,15 @@ KOK = Path(__file__).resolve().parent.parent
 STT_IPUCU = ("Nota Müzik. Sipariş numaram 40103, telefonumun son dört hanesi 2026. Siparişler 40101, 40102, "
              "40104, 10234, 10236, 20411, 30587. Taksit, iade, kargo, Liman Kart, amfi. "
              "Yamaha, Fender, Roland, Korg, Pearl, Kala, Ernie Ball, ukulele, piyano, gitar, davul.")
+# İngilizce konuşan arayan için aynı ipucu. Whisper dili sesten algılar (ipucu algılamayı etkilemez);
+# ipucu metnin yazımını yönlendirdiği için bir önceki turun dilindeki ipucu verilir.
+STT_IPUCU_EN = ("Nota Müzik music store. My order number is 40103, the last four digits of my phone are 2026. "
+                "Orders 40101, 40102, 40104. Installments, return, shipping, Liman Kart, amplifier. "
+                "Yamaha, Fender, Roland, Korg, Pearl, Ernie Ball, ukulele, piano, guitar, drums.")
+
+
+def stt_ipucu(dil: str | None) -> str:
+    return STT_IPUCU_EN if dil == "en" else STT_IPUCU
 
 
 # ---------- Rakamları Türkçe okunuşa çevirme (TTS için) ----------
@@ -161,22 +171,110 @@ def seslendirmeye_hazirla(metin: str) -> str:
     return metin.replace("*", "")
 
 
+def ingilizce_seslendirmeye_hazirla(metin: str) -> str:
+    """İngilizce cevap için hafif hazırlık. Türkçe okunuş kuralları (telaffuz sözlüğü, sayıların
+    Türkçe okunuşu) burada UYGULANMAZ: 'Stratocaster' İngilizcede zaten doğru okunur."""
+    metin = metin.replace("\u202f", " ").replace("\u00a0", " ")
+    metin = re.sub(r"\*+(\d{2,4})\b", r"ending in \1", metin)       # *******4567 -> ending in 4567
+    # Türkçe sayı biçimi (araç sonuçlarından): 11.500 -> 11,500 ve 3.666,67 -> 3,666.67
+    metin = re.sub(r"(?<![\d.,])(\d{1,3}(?:\.\d{3})+)(?:,(\d{1,2}))?(?![\d.,]?\d)",
+                   lambda m: m.group(1).replace(".", ",") + ("." + m.group(2) if m.group(2) else ""), metin)
+    metin = re.sub(r"(?<![\d.,])(\d+),(\d{1,2})(?=\s*(?:TL|₺|lira))", r"\1.\2", metin)
+    metin = re.sub(r"\*+", "", metin)
+    metin = re.sub(r"(\d)\s*(?:TL|₺)\b|₺\s*(\d)", lambda m: (m.group(1) or "") + " Turkish lira" if m.group(1)
+                   else "Turkish lira " + m.group(2), metin)
+    metin = re.sub(r"\bTL\b", "Turkish lira", metin)
+    # Sipariş/kayıt numarası gibi 5+ haneli kodlar rakam rakam okunsun ("4-0-1-0-3"); para tutarları
+    # ayraçlı yazıldığı için (42,000) etkilenmez.
+    metin = re.sub(r"(?<![\d,.])(\d{5,})(?![\d,.]?\d)", lambda m: "-".join(m.group(1)), metin)
+    return re.sub(r"\s{2,}", " ", metin).strip()
+
+
+def _parcala(metin: str, sinir: int = 190) -> list[str]:
+    """Groq Orpheus istek başına en fazla 200 karakter alır: cümle, sonra virgül, sonra kelime sınırında böl."""
+    parcalar = []
+    for cumle in cumlelere_bol(metin) or [metin]:
+        while len(cumle) > sinir:
+            kesim = max(cumle.rfind(", ", 0, sinir), cumle.rfind("; ", 0, sinir))
+            if kesim < sinir // 3:
+                kesim = cumle.rfind(" ", 0, sinir)
+            if kesim <= 0:
+                kesim = sinir
+            parcalar.append(cumle[:kesim + 1].strip())
+            cumle = cumle[kesim + 1:].strip()
+        if cumle:
+            parcalar.append(cumle)
+    return parcalar
+
+
+GROQ_TTS_ADRES = "https://api.groq.com/openai/v1/audio/speech"
+
+
+def groq_seslendir(metin: str, model: str, ses: str) -> bytes:
+    """Groq'un TTS API'si (Orpheus, İngilizce). WAV baytları döner; hata olursa RuntimeError."""
+    import httpx
+    anahtar = os.environ.get("GROQ_API_KEY", "").strip().strip("\"'`").strip()
+    yanit = httpx.post(GROQ_TTS_ADRES, headers={"Authorization": f"Bearer {anahtar}"}, timeout=20,
+                       json={"model": model, "input": metin, "voice": ses, "response_format": "wav"})
+    if yanit.status_code >= 400:
+        hata = RuntimeError(f"Groq TTS {yanit.status_code}: {yanit.text[:300]}")
+        hata.kod = yanit.status_code
+        hata.bekleme = float(yanit.headers.get("retry-after", "0") or 0)
+        raise hata
+    return yanit.content
+
+
+def sessizligi_kirp(ornek: np.ndarray, hz: int, esik: float = 0.02, bas_pay: float = 0.05,
+                    son_pay: float = 0.12) -> np.ndarray:
+    """Baştaki ve sondaki sessizliği kırpar. Orpheus her parçanın başına ~0,8 sn sessizlik koyuyor;
+    kırpılmazsa ilk ses o kadar gecikir."""
+    ses_var = np.flatnonzero(np.abs(ornek) > esik)
+    if not ses_var.size:
+        return ornek
+    return ornek[max(0, ses_var[0] - int(bas_pay * hz)): ses_var[-1] + int(son_pay * hz)]
+
+
+def wavlari_birlestir(wavlar: list[bytes], ara_sn: float = 0.15, kirp: bool = False) -> bytes | None:
+    """Aynı örnekleme hızındaki WAV'ları arka arkaya ekler (aralarına kısa sessizlik).
+    WAV başlığındaki uzunluk akışlı yanıtlarda yanlış (0xFFFFFFFF) olabilir: veri sonuna kadar okunur."""
+    parcalar, hz = [], None
+    for w in wavlar:
+        with wave.open(io.BytesIO(w)) as d:
+            if d.getsampwidth() != 2:
+                raise ValueError("16 bit olmayan WAV")
+            kanal, h = d.getnchannels(), d.getframerate()
+            ornek = np.frombuffer(d.readframes(d.getnframes()), dtype=np.int16).astype(np.float32) / 32768.0
+        if kanal > 1:
+            ornek = ornek.reshape(-1, kanal).mean(axis=1)
+        if hz is not None and h != hz:
+            raise ValueError("Farklı örnekleme hızı")
+        hz = h
+        if kirp:
+            ornek = sessizligi_kirp(ornek, hz)
+        if parcalar:
+            parcalar.append(np.zeros(int(ara_sn * hz), dtype=np.float32))
+        parcalar.append(ornek)
+    return _wav_yaz(np.concatenate(parcalar), hz) if parcalar else None
+
+
 # ---------- STT ----------
 
 GROQ_STT_ADRES = "https://api.groq.com/openai/v1/audio/transcriptions"
 
 
-def groq_yaziya_cevir(wav_baytlari: bytes, model: str, ipucu: str) -> str:
-    """Sesi Groq'un Whisper API'sine gönderip metni döner (ses bilgisayardan çıkar)."""
+def groq_yaziya_cevir(wav_baytlari: bytes, model: str, ipucu: str) -> tuple[str, str | None]:
+    """Sesi Groq'un Whisper API'sine gönderip (metin, algılanan dil) döner (ses bilgisayardan çıkar).
+    Dil sabitlenmez: Whisper sesten algılar (verbose_json'daki language alanı)."""
     import httpx
     anahtar = os.environ.get("GROQ_API_KEY", "").strip().strip("\"'`").strip()
     yanit = httpx.post(GROQ_STT_ADRES, headers={"Authorization": f"Bearer {anahtar}"}, timeout=20,
                        files={"file": ("ses.wav", wav_baytlari, "audio/wav")},
-                       data={"model": model, "language": "tr", "prompt": ipucu,
-                             "response_format": "json", "temperature": "0"})
+                       data={"model": model, "prompt": ipucu,
+                             "response_format": "verbose_json", "temperature": "0"})
     if yanit.status_code >= 400:
         raise RuntimeError(f"Groq STT {yanit.status_code}: {yanit.text[:200]}")
-    return yanit.json().get("text", "").strip()
+    govde = yanit.json()
+    return govde.get("text", "").strip(), govde.get("language")
 
 
 class Kulak:
@@ -237,28 +335,37 @@ class Kulak:
 
     def yaziya_cevir(self, wav_baytlari: bytes) -> str:
         """Tarayıcıdan gelen 16 kHz, tek kanal WAV sesini yazıya çevirir."""
+        return self.yaziya_cevir_dilli(wav_baytlari)[0]
+
+    def yaziya_cevir_dilli(self, wav_baytlari: bytes, onceki: str | None = None) -> tuple[str, str]:
+        """(metin, dil): dil 'tr' ya da 'en'. Whisper'ın algıladığı dil, kısa ya da belirsiz ifadede
+        metne ve önceki turun diline göre düzeltilir (ajan/dil.py)."""
         with wave.open(io.BytesIO(wav_baytlari)) as w:
             ses = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768.0
         if ses.size < 1600:  # 0,1 saniyeden kısa
-            return ""
+            return "", tur_dili("", None, onceki)
         if self.motor == "groq":
             try:
-                return self.groq_cevir(wav_baytlari, self.model, STT_IPUCU)
+                sonuc = self.groq_cevir(wav_baytlari, self.model, stt_ipucu(onceki))
+                metin, algilanan = sonuc if isinstance(sonuc, tuple) else (sonuc, None)
+                return metin, tur_dili(metin, algilanan, onceki)
             except Exception as e:
                 print(f"[ses] Groq STT hatası, yerel Whisper'a geçildi: {e!r}")
                 if not self._yerel_yukle():
-                    return ""
-        return self._yerel_cevir(ses)
+                    return "", tur_dili("", None, onceki)
+        metin, algilanan = self._yerel_cevir(ses, onceki)
+        return metin, tur_dili(metin, algilanan, onceki)
 
-    def _yerel_cevir(self, ses: np.ndarray) -> str:
+    def _yerel_cevir(self, ses: np.ndarray, onceki: str | None = None) -> tuple[str, str | None]:
+        ipucu = stt_ipucu(onceki)
         if self.yerel == "mlx":
             import mlx_whisper
-            sonuc = mlx_whisper.transcribe(ses, path_or_hf_repo=self.yerel_model, language="tr",
-                                           initial_prompt=STT_IPUCU, temperature=0.0)
-            return sonuc["text"].strip()
+            sonuc = mlx_whisper.transcribe(ses, path_or_hf_repo=self.yerel_model, language=None,
+                                           initial_prompt=ipucu, temperature=0.0)
+            return sonuc["text"].strip(), sonuc.get("language")
         if self.yerel == "faster":
-            parcalar, _ = self._fw.transcribe(ses, language="tr", initial_prompt=STT_IPUCU, beam_size=1)
-            return " ".join(p.text for p in parcalar).strip()
+            parcalar, bilgi = self._fw.transcribe(ses, language=None, initial_prompt=ipucu, beam_size=1)
+            return " ".join(p.text for p in parcalar).strip(), getattr(bilgi, "language", None)
         raise RuntimeError("STT motoru yok")
 
     def isit(self):
@@ -389,6 +496,46 @@ class Agiz:
             self._ema_yukle()
         if self.motor is None and istenen in ("freya", "ema", "piper"):
             self._piper_yukle()
+        self._en_kur()
+
+    # İngilizce ses: Türkçe modeller (EMA, FreyaTTS, Piper tr) İngilizceyi bozuk okuyor. Varsayılan Groq'un
+    # Orpheus TTS API'si (GROQ_API_KEY ile, kurulum gerekmez); olmazsa tarayıcının İngilizce sesi.
+    def _en_kur(self):
+        self.en_motor = None
+        self.en_hata = ""
+        self.en_bekle_bitis = 0.0
+        self.groq_seslendir = groq_seslendir  # testlerde sahtesiyle değiştirilir
+        istenen = os.environ.get("TTS_EN_MOTORU", "").strip().lower()
+        anahtar = os.environ.get("GROQ_API_KEY", "").strip().strip("\"'`").strip()
+        if istenen in ("", "groq") and anahtar:
+            self.en_motor = "groq"
+            self.en_model = os.environ.get("TTS_EN_MODEL", "canopylabs/orpheus-v1-english").strip()
+            self.en_ses = os.environ.get("TTS_EN_SES", "hannah").strip()
+        elif istenen == "groq":
+            print("[ses] TTS_EN_MOTORU=groq ama GROQ_API_KEY yok: İngilizceyi tarayıcı okuyacak.")
+
+    def _konus_en(self, metin: str) -> bytes | None:
+        import time as _t
+        metin = ingilizce_seslendirmeye_hazirla(metin)
+        if self.en_motor != "groq" or not metin or _t.time() < self.en_bekle_bitis:
+            return None  # tarayıcı İngilizce sesiyle okur
+        try:
+            return wavlari_birlestir([self.groq_seslendir(p, self.en_model, self.en_ses) for p in _parcala(metin)],
+                                     kirp=True)
+        except Exception as e:
+            kod = getattr(e, "kod", 0)
+            mesaj = str(e)
+            if "terms" in mesaj.lower():
+                self.en_hata = ("Groq'ta Orpheus modelinin kullanım şartları onaylanmamış: "
+                                "https://console.groq.com/playground?model=canopylabs%2Forpheus-v1-english")
+                self.en_bekle_bitis = _t.time() + 600
+            elif kod == 429:
+                self.en_hata = "Groq TTS kotası doldu"
+                self.en_bekle_bitis = _t.time() + max(getattr(e, "bekleme", 0), 60)
+            else:
+                self.en_hata = mesaj[:200]
+            print(f"[ses] İngilizce TTS hatası, tarayıcı sesine düşüldü: {mesaj[:300]}")
+            return None
 
     def _freya_yukle(self):
         # FreyaTTS pip paketi değil; repo projenin içine klonlanıyor (README'ye bak).
@@ -494,8 +641,10 @@ class Agiz:
     def hazir(self) -> bool:
         return self.motor is not None
 
-    def konus(self, metin: str) -> bytes | None:
-        """Metni WAV ses baytlarına çevirir. Hiçbir motor yoksa None döner."""
+    def konus(self, metin: str, dil: str = "tr") -> bytes | None:
+        """Metni WAV ses baytlarına çevirir. Hiçbir motor yoksa None döner (tarayıcı okur)."""
+        if dil == "en":
+            return self._konus_en(metin)
         metin = seslendirmeye_hazirla(metin)
         if self.motor == "freya":
             # Her cümle ayrı seslendirilir: tek parça verilince modelin süre tahmini kısa kalıp

@@ -34,6 +34,7 @@ from pydantic import BaseModel
 load_dotenv()
 
 from ajan.beyin import Ajan  # noqa: E402  (.env yüklendikten sonra)
+from ajan.dil import metin_dili  # noqa: E402
 from ajan.ses import Agiz, Kulak  # noqa: E402
 from magaza.kurallar import Magaza, kart_numarasi_ayikla, kvkk_maskele  # noqa: E402
 from magaza.veri import veritabani_olustur  # noqa: E402
@@ -45,15 +46,30 @@ magaza = Magaza(veritabani_olustur())
 kulak = Kulak()
 agiz = Agiz()
 oturumlar: dict[str, Ajan] = {}
-ARA_CUMLE = "Hemen bakıyorum."  # araç çağrılırken sessizlik olmasın diye söylenir
+# Araç çağrılırken sessizlik olmasın diye söylenen ara cümle, dile göre
+ARA_CUMLELER = {"tr": "Hemen bakıyorum.", "en": "One moment, let me check."}
+ARA_CUMLE = ARA_CUMLELER["tr"]
 _ara_ses: dict[str, bytes | None] = {}
+# Karşılamanın ardından İngilizce konuşan arayan için kısa bir cümle. Karşılama turunun dili konuşmanın
+# dilini belirlemez: dil ilk kullanıcı cümlesinden algılanır (varsayılan Türkçe).
+KARSILAMA_EN = "Hello, you can also speak English."
+_karsilama_ses: dict[str, bytes | None] = {}
 
 
-def ara_cumle_sesi() -> bytes | None:
-    """Ara cümleyi bir kez seslendirip önbellekte tutar."""
-    if "ses" not in _ara_ses:
-        _ara_ses["ses"] = agiz.konus(ARA_CUMLE)
-    return _ara_ses["ses"]
+def karsilama_sesi(metin: str, dil: str) -> bytes | None:
+    """Karşılama cümlelerini bir kez seslendirip önbellekte tutar (her aramada beklenmesin)."""
+    anahtar = f"{dil}:{metin}"
+    if _karsilama_ses.get(anahtar) is None:
+        _karsilama_ses[anahtar] = agiz.konus(metin, dil)
+    return _karsilama_ses[anahtar]
+
+
+def ara_cumle_sesi(dil: str = "tr") -> bytes | None:
+    """Ara cümleyi dil başına bir kez seslendirip önbellekte tutar (İngilizce ses alınamadıysa
+    tekrar denenir; o sırada tarayıcı okur)."""
+    if _ara_ses.get(dil) is None:
+        _ara_ses[dil] = agiz.konus(ARA_CUMLELER[dil], dil)
+    return _ara_ses[dil]
 
 
 @asynccontextmanager
@@ -63,10 +79,13 @@ async def yasam_dongusu(_app):
         kulak.isit()  # Whisper modelini ilk istekten önce yükle
     except Exception as e:
         print(f"[sunucu] Whisper ısıtılamadı: {e!r}")
-    try:
+    try:  # karşılama ve ara cümleler önceden seslendirilir (Türkçe EMA, İngilizce Groq)
         ara_cumle_sesi()
+        ara_cumle_sesi("en")
+        karsilama_sesi(Ajan.KARSILAMA, "tr")
+        karsilama_sesi(KARSILAMA_EN, "en")
     except Exception as e:
-        print(f"[sunucu] Ara cümle seslendirilemedi: {e!r}")
+        print(f"[sunucu] Karşılama/ara cümle seslendirilemedi: {e!r}")
     yield
 
 
@@ -88,6 +107,7 @@ def _kaydet(oturum_id: str, ajan: Ajan, kullanici: str, tur, sureler: dict):
         "kullanici": kart_numarasi_ayikla(kvkk_maskele(kullanici))[0],
         "ajan": tur.cevap,
         "araclar": [c["ad"] for c in tur.arac_cagrilari],
+        "dil": getattr(tur, "dil", "tr"),
         "dogrulandi": ajan.oturum.dogrulandi,
         "aktarildi": ajan.oturum.aktarildi,
         "sureler_ms": sureler,
@@ -96,11 +116,11 @@ def _kaydet(oturum_id: str, ajan: Ajan, kullanici: str, tur, sureler: dict):
         f.write(json.dumps(satir, ensure_ascii=False) + "\n")
 
 
-def _tur_isle(oturum_id: str, metin: str, stt_ms: int = 0) -> dict:
+def _tur_isle(oturum_id: str, metin: str, stt_ms: int = 0, dil: str | None = None) -> dict:
     ajan = _ajan(oturum_id)
-    tur = ajan.cevapla(metin)
+    tur = ajan.cevapla(metin, dil or metin_dili(metin, ajan.dil))
     bas = time.perf_counter()
-    ses = agiz.konus(tur.cevap)
+    ses = agiz.konus(tur.cevap, tur.dil)
     tts_ms = round((time.perf_counter() - bas) * 1000)
     sureler = {"stt": stt_ms, "llm": tur.llm_ms, "tts": tts_ms, "toplam": stt_ms + tur.llm_ms + tts_ms}
     _kaydet(oturum_id, ajan, metin, tur, sureler)
@@ -110,6 +130,7 @@ def _tur_isle(oturum_id: str, metin: str, stt_ms: int = 0) -> dict:
         "ses": base64.b64encode(ses).decode() if ses else None,
         "araclar": [{"ad": c["ad"], "args": c["args"], "sonuc": c["sonuc"]} for c in tur.arac_cagrilari],
         "sureler_ms": sureler,
+        "dil": tur.dil,
         "durum": {"dogrulandi": ajan.oturum.dogrulandi, "musteri": ajan.oturum.musteri_adi,
                   "aktarildi": ajan.oturum.aktarildi},
     }
@@ -136,10 +157,13 @@ def oturum_ac():
     ajan = Ajan(magaza)
     oturumlar[oturum_id] = ajan
     karsilama = ajan.selamla()
-    ses = agiz.konus(karsilama)
+    ses = karsilama_sesi(karsilama, "tr")
+    ses_en = karsilama_sesi(KARSILAMA_EN, "en")
     return {"oturum_id": oturum_id, "cevap": karsilama,
             "ses": base64.b64encode(ses).decode() if ses else None,
-            "stt_hazir": kulak.hazir, "stt_motoru": kulak.etiket, "tts_motoru": agiz.motor or "tarayıcı", "llm_motoru": ajan.motor.ad}
+            "cevap_en": KARSILAMA_EN, "ses_en": _b64(ses_en),
+            "stt_hazir": kulak.hazir, "stt_motoru": kulak.etiket, "tts_motoru": agiz.motor or "tarayıcı",
+            "tts_en_motoru": agiz.en_motor or "tarayıcı", "llm_motoru": ajan.motor.ad}
 
 
 class MetinIstegi(BaseModel):
@@ -159,13 +183,13 @@ def metin_turu(istek: MetinIstegi):
 def ses_turu(oturum_id: str = Form(...), ses: UploadFile = File(...)):
     if not kulak.hazir:
         raise HTTPException(503, "Whisper kurulu değil, yazıyla deneyin.")
-    _ajan(oturum_id)
+    ajan = _ajan(oturum_id)
     bas = time.perf_counter()
-    metin = kulak.yaziya_cevir(ses.file.read())
+    metin, dil = kulak.yaziya_cevir_dilli(ses.file.read(), ajan.dil)
     stt_ms = round((time.perf_counter() - bas) * 1000)
     if not metin:
         return {"kullanici": "", "cevap": "", "ses": None, "araclar": [], "sureler_ms": {"stt": stt_ms}}
-    return _tur_isle(oturum_id, metin, stt_ms)
+    return _tur_isle(oturum_id, metin, stt_ms, dil)
 
 
 def _b64(ses: bytes | None):
@@ -191,13 +215,16 @@ def akis_turu(oturum_id: str = Form(...), metin: str | None = Form(None), ses: U
     def uret():
         nonlocal metin
         stt_ms = 0
+        dil = None
         if ses_baytlari is not None:
-            metin = kulak.yaziya_cevir(ses_baytlari)
+            metin, dil = kulak.yaziya_cevir_dilli(ses_baytlari, ajan.dil)
             stt_ms = round((time.perf_counter() - bas) * 1000)
         metin = (metin or "").strip()[:1000]
+        if dil is None:  # klavyeyle yazılan tur: dil metinden tahmin edilir
+            dil = metin_dili(metin, ajan.dil)
         # Ekranda ve kayıtta kart/telefon numarası görünmesin (ajan da maskeli metni alır)
         gorunen = kart_numarasi_ayikla(kvkk_maskele(metin))[0]
-        yield _satir({"tip": "kullanici", "metin": gorunen})
+        yield _satir({"tip": "kullanici", "metin": gorunen, "dil": dil})
         if not metin:
             yield _satir({"tip": "bitti", "durum": None, "sureler_ms": {"stt": stt_ms}})
             return
@@ -207,7 +234,7 @@ def akis_turu(oturum_id: str = Form(...), metin: str | None = Form(None), ses: U
 
         def model_calistir():
             try:
-                for olay in ajan.akis(metin):
+                for olay in ajan.akis(metin, dil):
                     kuyruk.put(olay)
             except Exception as e:  # ajan kendi hatalarını yakalar; bu sadece emniyet
                 print(f"[sunucu] Akış hatası: {e!r}")
@@ -223,7 +250,8 @@ def akis_turu(oturum_id: str = Form(...), metin: str | None = Form(None), ses: U
             if olay["tip"] == "arac_basladi":
                 if not cumle_var and not ara_dendi:  # henüz bir şey söylenmediyse "Hemen bakıyorum."
                     ara_dendi = True
-                    satir = _satir({"tip": "cumle", "metin": ARA_CUMLE, "ses": _b64(ara_cumle_sesi()), "ara": True})
+                    satir = _satir({"tip": "cumle", "metin": ARA_CUMLELER[dil], "ses": _b64(ara_cumle_sesi(dil)),
+                                    "ara": True, "dil": dil})
                     ilk_ses_ms = ilk_ses_ms or round((time.perf_counter() - bas) * 1000)
                     yield satir
                 continue
@@ -233,13 +261,13 @@ def akis_turu(oturum_id: str = Form(...), metin: str | None = Form(None), ses: U
             if olay["tip"] == "cumle":
                 t = time.perf_counter()
                 try:
-                    cumle_sesi = agiz.konus(olay["metin"])
+                    cumle_sesi = agiz.konus(olay["metin"], dil)
                 except Exception as e:  # tek cümlenin hatası konuşmayı kesmesin
                     print(f"[ses] seslendirme hatası: {e!r} | {olay['metin'][:60]}")
                     cumle_sesi = None
                 tts_ms += round((time.perf_counter() - t) * 1000)
                 cumle_var = True
-                satir = _satir({"tip": "cumle", "metin": olay["metin"], "ses": _b64(cumle_sesi)})
+                satir = _satir({"tip": "cumle", "metin": olay["metin"], "ses": _b64(cumle_sesi), "dil": dil})
                 ilk_ses_ms = ilk_ses_ms or round((time.perf_counter() - bas) * 1000)
                 yield satir
         if tur is None:
@@ -248,7 +276,7 @@ def akis_turu(oturum_id: str = Form(...), metin: str | None = Form(None), ses: U
         toplam = round((time.perf_counter() - bas) * 1000)
         sureler = {"stt": stt_ms, "llm": tur.llm_ms, "tts": tts_ms, "ilk_ses": ilk_ses_ms or toplam, "toplam": toplam}
         _kaydet(oturum_id, ajan, metin, tur, sureler)
-        yield _satir({"tip": "bitti", "sureler_ms": sureler,
+        yield _satir({"tip": "bitti", "sureler_ms": sureler, "dil": dil, "tts_en_hata": agiz.en_hata or None,
                       "durum": {"dogrulandi": ajan.oturum.dogrulandi, "musteri": ajan.oturum.musteri_adi,
                                 "aktarildi": ajan.oturum.aktarildi}})
 

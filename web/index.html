@@ -83,6 +83,9 @@
   .rozet { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 13px; border: 1px solid var(--cizgi); }
   .rozet.iyi { color: var(--yesil); border-color: currentColor; }
   .rozet.uyari { color: var(--turuncu); border-color: currentColor; }
+  .dil { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: .5px; padding: 0 5px; margin-left: 6px;
+         border-radius: 4px; border: 1px solid currentColor; color: var(--soluk); vertical-align: 1px; }
+  .dil.en { color: #7aa2ff; }
   #araclar { font: 12px/1.45 ui-monospace, Menlo, monospace; max-height: 260px; overflow-y: auto; }
   #araclar div { padding: 6px 0; border-bottom: 1px dashed var(--cizgi); word-break: break-word; }
   #araclar b { color: var(--vurgu); }
@@ -172,6 +175,11 @@
           <li>Geçen hafta aldığım elektro gitarı da iade etmek istiyorum, sesini beğenmedim. Sipariş numarası <b>40102</b>.</li>
           <li>Mikrofonum da hâlâ kargoya verilmedi, gerçekten çok sinirlendim!</li>
           <li>Bir yetkiliyle görüşmek istiyorum.</li></ol></details>
+        <details><summary>EN · İngilizce ve dil değiştirme <i>(dil her turda otomatik algılanır)</i></summary><ol>
+          <li>Hi, do you have the Fender Stratocaster in stock?</li>
+          <li>Where is my amplifier? My order number is <b>40103</b>, last four digits <b>2026</b>.</li>
+          <li>Tamam, teşekkürler. Bir de gitarımı iade etmek istiyorum, sipariş <b>40102</b>. <i>(Türkçeye geçiş)</i></li>
+          <li>Thank you, goodbye!</li></ol></details>
         <details><summary>1. Ürün, kart kampanyası, kredi</summary><ol>
           <li>Merhaba, Fender Stratocaster elektro gitarınız stokta var mı?</li>
           <li>Liman Kart'ım var, bununla kaç taksit yapabilirim?</li>
@@ -239,6 +247,8 @@ const VAD = {
 };
 
 let oturumId = null, sttHazir = false, ttsMotoru = "tarayıcı", llmMotoru = "gemini", sttMotoru = "Whisper, yerel";
+let ttsEnMotoru = "tarayıcı", sonDil = null;
+const dilRozeti = (d) => d ? `<span class="dil ${d}">${d.toUpperCase()}</span>` : "";
 let gorusme = null;   // açık arama: mikrofon akışı ve VAD durumu. hal: olcuyor | dinliyor | konusuyor | dusunuyor | cevapliyor
 let turNo = 0;        // her yeni tur ya da araya girme numarayı artırır; eski turun olayları yok sayılır
 let aktifIstek = null;
@@ -268,7 +278,7 @@ function oynatmaBaslat(tur, bitince) {
   sustur();
   Object.assign(oynatma, { tur, bekleyen: 0, sonraki: 0, akisBitti: false, zincir: Promise.resolve(), bitince });
 }
-function kuyrugaEkle(tur, metin, sesB64) {
+function kuyrugaEkle(tur, metin, sesB64, dil, araSn = 0) {
   oynatma.bekleyen++;
   oynatma.zincir = oynatma.zincir.then(async () => {
     if (oynatma.tur !== tur) return;
@@ -278,12 +288,14 @@ function kuyrugaEkle(tur, metin, sesB64) {
         const tampon = await ses.decodeAudioData(bayt);
         if (oynatma.tur !== tur) return;
         const k = ses.createBufferSource(); k.buffer = tampon; k.connect(cikis);
-        const bas = Math.max(ses.currentTime + 0.02, oynatma.sonraki);
+        const bas = Math.max(ses.currentTime + 0.02, oynatma.sonraki + araSn);
         k.start(bas); oynatma.sonraki = bas + tampon.duration;
         oynatma.kaynaklar.add(k); oynatma.bekleyen++;
         k.onended = () => { oynatma.kaynaklar.delete(k); if (oynatma.tur === tur) { oynatma.bekleyen--; bitisKontrol(); } };
-      } else if (metin && !["freya", "ema", "piper"].includes(ttsMotoru)) {  // sunucuda ses motoru yoksa tarayıcının Türkçe sesi; varsa başka sese geçmesin
-        const u = new SpeechSynthesisUtterance(metin); u.lang = "tr-TR";
+      } else if (metin && (dil === "en" || !["freya", "ema", "piper"].includes(ttsMotoru))) {
+        // Sunucudan ses gelmediyse tarayıcının sesi: İngilizce cümlede (Groq TTS hata/kota) İngilizce ses,
+        // Türkçede sadece sunucuda ses motoru yoksa (varsa başka sese geçmesin)
+        const u = new SpeechSynthesisUtterance(metin); u.lang = dil === "en" ? "en-US" : "tr-TR";
         oynatma.bekleyen++;
         u.onend = u.onerror = () => { if (oynatma.tur === tur) { oynatma.bekleyen--; bitisKontrol(); } };
         speechSynthesis.speak(u);
@@ -310,10 +322,10 @@ function balon(kim, metin) {
   const d = document.createElement("div"); d.className = "balon " + kim; d.textContent = metin;
   $("#sohbet").appendChild(d); $("#sohbet").scrollTop = 1e9; return d;
 }
-function sureYaz(s) {
+function sureYaz(s, dil) {
   if (!s || !s.toplam) return;
   const d = document.createElement("div"); d.className = "sure";
-  d.textContent = `⏱ ilk ses ${(s.ilk_ses / 1000).toFixed(2)} sn · toplam ${(s.toplam / 1000).toFixed(2)} sn  (yazıya çevirme ${s.stt} ms · model ${s.llm} ms · seslendirme ${s.tts} ms)`;
+  d.textContent = `${dil ? dil.toUpperCase() + " · " : ""}⏱ ilk ses ${(s.ilk_ses / 1000).toFixed(2)} sn · toplam ${(s.toplam / 1000).toFixed(2)} sn  (yazıya çevirme ${s.stt} ms · model ${s.llm} ms · seslendirme ${s.tts} ms)`;
   $("#sohbet").appendChild(d); $("#sohbet").scrollTop = 1e9;
 }
 // Canlı altyazı: son kullanıcı cümlesi ve Melodi'nin (akarak gelen) cevabı
@@ -344,9 +356,10 @@ async function istatistikGuncelle() {
   $("#istatistik").innerHTML = `
     <tr><td>Yazıya çevirme (${escape(sttMotoru)})</td><td>${ms(o.stt)}</td></tr>
     <tr><td>Model + araçlar (${llmMotoru === "groq" ? "Groq" : "Gemini"})</td><td>${ms(o.llm)}</td></tr>
-    <tr><td>Seslendirme (${{freya: "FreyaTTS", ema: "EMA Lightning", piper: "Piper"}[ttsMotoru] || "tarayıcı"})</td><td>${ms(o.tts)}</td></tr>
+    <tr><td>Seslendirme (${{freya: "FreyaTTS", ema: "EMA Lightning", piper: "Piper"}[ttsMotoru] || "tarayıcı"}${sonDil === "en" ? " · EN: " + (ttsEnMotoru === "groq" ? "Groq Orpheus" : "tarayıcı") : ""})</td><td>${ms(o.tts)}</td></tr>
     <tr><td><b>İlk ses</b> (sustuktan sonra)</td><td><b>${ms(o.ilk_ses)}</b></td></tr>
     <tr><td><b>Toplam</b></td><td><b>${ms(o.toplam)}</b></td></tr>
+    <tr><td>Son turun dili</td><td>${sonDil ? dilRozeti(sonDil) : "–"}</td></tr>
     <tr><td>Tur / çağrı</td><td>${r.tur} / ${r.oturum}</td></tr>
     <tr><td>Temsilciye aktarılan çağrı</td><td>${r.aktarilan_oturum}</td></tr>`;
 }
@@ -400,16 +413,19 @@ async function turGonder({ wav, metin }) {
         const o = JSON.parse(satir);
         if (o.tip === "kullanici") {
           altyazi.kullanici = o.metin; altyaziYaz();
-          if (o.metin) balon("kullanici", o.metin);
+          if (o.dil) sonDil = o.dil;
+          if (o.metin) balon("kullanici", o.metin).insertAdjacentHTML("beforeend", dilRozeti(o.dil));
         } else if (o.tip === "arac") aracGoster(o);
         else if (o.tip === "cumle") {
           if (!cumleVar && gorusme && gorusme.tur === tur) halAyarla("cevapliyor");
           cumleVar = true;
           altyazi.melodi = (altyazi.melodi + " " + o.metin).trim(); altyaziYaz();
           if (!ajanBalonu) ajanBalonu = balon("ajan", o.metin); else ajanBalonu.textContent += " " + o.metin;
-          kuyrugaEkle(tur, o.metin, o.ses);
+          kuyrugaEkle(tur, o.metin, o.ses, o.dil);
         } else if (o.tip === "bitti") {
-          durumGoster(o.durum); sureYaz(o.sureler_ms); istatistikGuncelle();
+          if (o.dil) sonDil = o.dil;
+          if (o.tts_en_hata && o.dil === "en") ipucu("İngilizce ses tarayıcıdan okunuyor: " + o.tts_en_hata);
+          durumGoster(o.durum); sureYaz(o.sureler_ms, o.dil); istatistikGuncelle();
           if (!altyazi.kullanici) { altyazi.kullanici = ""; altyaziYaz(); }
         }
       }
@@ -468,6 +484,7 @@ function sayacYaz() {
 async function yeniOturum() {
   const r = await (await fetch("/api/oturum", { method: "POST" })).json();
   oturumId = r.oturum_id; sttHazir = r.stt_hazir; ttsMotoru = r.tts_motoru; llmMotoru = r.llm_motoru || "gemini"; sttMotoru = r.stt_motoru || sttMotoru;
+  ttsEnMotoru = r.tts_en_motoru || "tarayıcı"; sonDil = null;
   return r;
 }
 async function karsila() {  // ölçüm bitince: karşılamayı çal (bu sırada hoparlör sızıntısı ölçülür)
@@ -477,8 +494,15 @@ async function karsila() {  // ölçüm bitince: karşılamayı çal (bu sırada
   const tur = ++turNo; gorusme.tur = tur;
   oynatmaBaslat(tur, () => turBitti(tur));
   halAyarla("cevapliyor");
-  altyazi.melodi = r.cevap; altyaziYaz(); balon("ajan", r.cevap);
-  kuyrugaEkle(tur, r.cevap, r.ses); akisBitti(tur);
+  // İki dilli karşılama: Türkçe (EMA) ardından kısa İngilizce cümle (Groq Orpheus ya da tarayıcı)
+  altyazi.melodi = [r.cevap, r.cevap_en].filter(Boolean).join(" "); altyaziYaz();
+  balon("ajan", r.cevap).insertAdjacentHTML("beforeend", dilRozeti("tr"));
+  kuyrugaEkle(tur, r.cevap, r.ses, "tr");
+  if (r.cevap_en) {
+    balon("ajan", r.cevap_en).insertAdjacentHTML("beforeend", dilRozeti("en"));
+    kuyrugaEkle(tur, r.cevap_en, r.ses_en, "en", 0.35);
+  }
+  akisBitti(tur);
   istatistikGuncelle();
 }
 function aramaBitir() {
@@ -535,6 +559,9 @@ function parcaIsle(parca, hz) {
     const calanTepe = Math.max(...g.calanGecmis);
     halkalar(calan * 6);
     if (g.sessiz) return;
+    // Tarayıcının sesi (speechSynthesis) Web Audio'dan geçmez, seviyesi ölçülemez: hoparlör yankısı
+    // Melodi'yi kesmesin diye o sırada araya girme kapalı (sunucudan ses gelince ölçülür, açık).
+    if (speechSynthesis.speaking && !oynatma.kaynaklar.size) return;
     if (g.kalibre && calanTepe > 0.01) g.oranlar.push(rms / calanTepe);  // hoparlörden mikrofona sızan oran
     onTamponaEkle(g, parca, ms);
     ustSay(g, rms > g.esik * VAD.ARA_TABAN_KAT + g.k * calanTepe, ms);

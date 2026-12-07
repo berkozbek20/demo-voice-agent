@@ -1,14 +1,14 @@
 # Melodi: Türkçe sesli müşteri asistanı
 
 ![Python](https://img.shields.io/badge/python-3.10–3.14-3776AB?logo=python&logoColor=white)
-![Testler](https://img.shields.io/badge/testler-112%20geçiyor-2ea44f)
+![Testler](https://img.shields.io/badge/testler-140%20geçiyor-2ea44f)
 ![Dil](https://img.shields.io/badge/dil-Türkçe-e30a17)
 
 **Melodi**, hayalî müzik aleti mağazası *Nota Müzik*'in telefon hattını yöneten, Türkçe konuşan bir sesli ajandır. Tarayıcıdan telefonda konuşur gibi konuşursun; Melodi ürün ve stok sorar, taksit ve kredi hesaplar, kargonu bulur, gecikmiş taksit için ödeme bağlantısı yollar, iade açar, şikayet kaydeder, gerekince seni insan temsilciye aktarır.
 
-Asıl fikir şu: **iş kuralları dil modelinde değil, kodda.** Model sadece hangi aracı çağıracağını seçer. Kimlik doğrulama, 14 günlük iade süresi, geri alınamaz işlemlerde onay ve kart numarası maskeleme kodla uygulanır ve 112 çevrimdışı testle doğrulanır. Model ne kadar ikna edilirse edilsin, kimliği doğrulanmamış birine sipariş bilgisi veremez.
+Asıl fikir şu: **iş kuralları dil modelinde değil, kodda.** Model sadece hangi aracı çağıracağını seçer. Kimlik doğrulama, 14 günlük iade süresi, geri alınamaz işlemlerde onay ve kart numarası maskeleme kodla uygulanır ve 140 çevrimdışı testle doğrulanır. Model ne kadar ikna edilirse edilsin, kimliği doğrulanmamış birine sipariş bilgisi veremez.
 
-> *English:* A Turkish voice agent for a fictional music store. Browser mic → VAD → Groq Whisper → Gemini Flash-Lite with 20 tools → EMA Lightning TTS, streamed sentence by sentence (~1.3 s to first audio). Identity checks, return windows, two-step confirmation for irreversible actions and PII masking are enforced in code, not the prompt, and covered by 112 offline tests.
+> *English:* A Turkish voice agent for a fictional music store. Browser mic → VAD → Groq Whisper → Gemini Flash-Lite with 20 tools → EMA Lightning TTS, streamed sentence by sentence (~1.3 s to first audio). Identity checks, return windows, two-step confirmation for irreversible actions and PII masking are enforced in code, not the prompt, and covered by 140 offline tests. Callers can also speak English: the language is detected every turn and Melodi answers (and speaks) in the caller's language.
 
 ## Demo
 
@@ -30,6 +30,7 @@ Sağdaki **"Ajanın arka planda yaptıkları"** paneli her turda hangi aracın h
 - **20 araç, gerçek müşteri hizmetleri işleri:** ürün, kampanya, kredi, kargo, iade, iptal, adres, taksit, garanti, randevu, şikayet, geri arama, aktarma.
 - **Güvenlik kodda:** kimlik doğrulama, 3 hatalı denemede kilit ve aktarma, iki adımlı onay, KVKK maskeleme. Aşağıda ayrıntılı.
 - **Ölçülebilir:** her turun yazıya çevirme, model ve seslendirme süresi ayrı ölçülür, ekranda ve `kayitlar/` altında tutulur.
+- **Türkçe ve İngilizce:** arayanın dili her turda otomatik algılanır; Melodi o dilde cevap verir ve konuşur, konuşmanın ortasında dil değişse de takip eder.
 - **Her katmanın yedeği var:** Groq Whisper düşerse yerel Whisper, EMA yoksa Piper, o da yoksa tarayıcının sesi; model hata verirse müşteriye temsilci önerilir.
 
 ## Mimari
@@ -65,6 +66,17 @@ Demo videosundaki aramanın 12 turundan (MacBook Air M1, ev interneti). Değerle
 | Turun tamamı (son cümle seslendirilene kadar) | 2,84 sn (1,68–4,39) |
 
 İlk ses, model cevabın tamamını bitirmeden başlar: ilk cümle hazır olur olmaz seslendirilir. Konuşmanın bittiğine karar vermek için beklenen 1,3 sn sessizlik (`SESSIZLIK_MS`) bu sürelere dahil değildir; numara söylerken düşünme aralarında kesmesin diye bu kadar uzun tutuldu.
+
+## İngilizce desteği
+
+Arayan İngilizce konuşursa Melodi İngilizce cevap verir; dil her turda yeniden belirlenir, konuşma ortasında Türkçeye ya da İngilizceye geçilebilir.
+
+- **Algılama:** sesli turda Whisper dili sesten algılar (`verbose_json`'daki `language`). Sadece Türkçe ve İngilizce kabul edilir; "yes", "evet", "40103" gibi kısa ifadelerde ya da başka bir dil algılandığında metne bakılır, o da kararsızsa önceki turun dili kalır. Klavyeyle yazılan turda dil Türkçe harflerden ve sık kelimelerden tahmin edilir (`ajan/dil.py`). Whisper'a verilen ipucu metni bir önceki turun dilindedir.
+- **Cevap:** modele turun dili bir sistem notuyla bildirilir; araç sonuçları Türkçe kalır, model çevirir. İş kuralları ve güvenlik iki dilde de aynıdır. İngilizce söylenen rakamlar ("four oh one oh three") rakama çevrilir.
+- **Ses:** Türkçe ses modelleri (EMA, FreyaTTS) İngilizceyi bozuk okuduğu için İngilizce cümleler Groq'un Orpheus TTS API'siyle (`canopylabs/orpheus-v1-english`, kadın ses `hannah`) seslendirilir; ayrı kurulum gerekmez, aynı `GROQ_API_KEY` kullanılır. Türkçe okunuş kuralları (marka telaffuz sözlüğü, sayıların Türkçe okunuşu) İngilizce metne uygulanmaz. Groq TTS hata verir ya da kota dolarsa İngilizceyi tarayıcının sesi okur. Seçim `.env` içinde `TTS_EN_MOTORU=groq | tarayici`.
+- **İlk kullanımda:** Groq, Orpheus modeli için hesap sahibinin kullanım şartlarını bir kez onaylamasını ister: https://console.groq.com/playground?model=canopylabs%2Forpheus-v1-english adresinde modeli seçip şartları kabul et. Onaylanana kadar İngilizceyi tarayıcı okur, ekranda uyarı görünür.
+- **Karşılama iki dilli:** Türkçe karşılamanın ardından "Hello, you can also speak English." söylenir; karşılama konuşmanın dilini belirlemez, dili arayanın ilk cümlesi belirler.
+- **Arayüz:** her kullanıcı balonunda ve gecikme satırında turun dili (TR/EN) görünür; Senaryolar panelinde kısa bir İngilizce ve dil değiştirme senaryosu var.
 
 ## Neler yapabiliyor?
 
@@ -228,7 +240,7 @@ Kimlik doğrulama için sipariş numarası ve telefonun son 4 hanesi söylenir. 
 pytest
 ```
 
-112 test, 1,5 saniyede; LLM ve internet gerektirmez, gerçek Groq ya da Gemini çağrılmaz. Kapsam: iş kuralları (iade süresi, doğrulama kilidi, başkasının siparişine erişim, taksit ve kredi hesabı, onaysız işlem yapılmaması, kart numarası ve KVKK maskeleme, sayı kelimelerinin rakama çevrilmesi), seslendirme hazırlığı (sayı ve marka okunuşu), ajan döngüsü (sahte bir modelle: araç sonucunun doğru id ile dönmesi, model hata verince geçmişin bozulmaması) ve sunucu uçtan uca.
+140 test, 1,5 saniyede; LLM ve internet gerektirmez, gerçek Groq ya da Gemini çağrılmaz. Kapsam: iş kuralları (iade süresi, doğrulama kilidi, başkasının siparişine erişim, taksit ve kredi hesabı, onaysız işlem yapılmaması, kart numarası ve KVKK maskeleme, sayı kelimelerinin rakama çevrilmesi), dil algılama ve İngilizce turlar (Türkçe okunuş kurallarının İngilizceye uygulanmaması, Groq TTS hatasında tarayıcıya düşme), seslendirme hazırlığı (sayı ve marka okunuşu), ajan döngüsü (sahte bir modelle: araç sonucunun doğru id ile dönmesi, model hata verince geçmişin bozulmaması) ve sunucu uçtan uca.
 
 ## Sınırlamalar
 
@@ -236,6 +248,8 @@ pytest
 - **Konuşma tanıma rakamları kaçırabiliyor:** Whisper bazen "40103"ü "4103" duyuyor. İpucu metni ve sayı normalizasyonu bunu azaltıyor; yine de olursa Melodi tahmin etmeden tekrar istiyor.
 - **Gerçek telefon hattı yok:** arama tarayıcıdan yapılıyor; Twilio/SIP bağlantısı yok.
 - **Sıra alma basit:** konuşmanın bitişi sessizlik süresiyle (VAD) anlaşılıyor; düşünerek konuşan biri arada 1,3 sn susarsa erken gönderilebilir.
+- **İngilizce ses kotası:** Groq Orpheus'un ücretsiz katmanı çok dar (dakikada 10, günde yaklaşık 100 istek; her cümle bir istek). Uzun İngilizce görüşmelerde kota dolunca İngilizceyi tarayıcının sesi okur. İngilizce turlarda ses gecikmesi Türkçeden yüksek olabilir.
+- **Dil algılama sadece Türkçe ve İngilizce:** başka bir dilde konuşan arayana Melodi önceki dilde devam eder.
 - **Demo verisi:** ödeme, SMS ve kargo sorgusu gerçek değil; veritabanı her açılışta sıfırlanıyor.
 
 ## Proje yapısı
@@ -243,7 +257,7 @@ pytest
 ```
 magaza/     veri.py (demo verisi, SQLite) · kurallar.py (iş kuralları, KVKK, onay kapısı)
 ajan/       beyin.py (Gemini/Groq döngüsü, akışlı cevap) · araclar.py (20 araç tanımı) · talimat.md (sistem talimatı)
-            ses.py (Whisper, EMA Lightning, FreyaTTS, Piper) · telaffuz.py (marka okunuşları)
+            ses.py (Whisper, EMA Lightning, Groq Orpheus, FreyaTTS, Piper) · telaffuz.py (marka okunuşları) · dil.py (TR/EN algılama)
 web/        index.html (arama ekranı, VAD, araç paneli, senaryolar)
 sunucu.py   FastAPI sunucusu, akış, gecikme ölçümü, kayıt
 sohbet.py   terminalden yazılı sohbet
@@ -278,6 +292,6 @@ docs/       ekran görüntüsü
 
 - Dil modeli: [Google Gemini](https://ai.google.dev) (Flash-Lite) ve [Groq](https://groq.com) üzerinde `gpt-oss`
 - Konuşma tanıma: [Groq](https://groq.com) üzerinde `whisper-large-v3`; yerelde [Whisper](https://github.com/openai/whisper) / [mlx-whisper](https://github.com/ml-explore/mlx-examples) / faster-whisper
-- Seslendirme: [EMA Lightning](https://github.com/canberk7/ema-lightning) (Apache-2.0)
+- Seslendirme: [EMA Lightning](https://github.com/canberk7/ema-lightning) (Apache-2.0); İngilizce: [Groq](https://groq.com) üzerinde Canopy Labs Orpheus
 - Alternatif seslendirme: [FreyaTTS-small](https://huggingface.co/freyavoice/freya-tts) (Apache-2.0)
 - Yedek seslendirme: [Piper](https://github.com/OHF-Voice/piper1-gpl)

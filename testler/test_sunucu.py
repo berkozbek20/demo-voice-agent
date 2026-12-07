@@ -6,6 +6,7 @@ os.environ.setdefault("GEMINI_API_KEY", "test-anahtari")
 # Testte gerçek Whisper ve FreyaTTS yüklenmesin (indirme ve yükleme dakikalar sürer)
 os.environ["STT_MOTORU"] = "kapali"
 os.environ["TTS_MOTORU"] = "tarayici"
+os.environ["TTS_EN_MOTORU"] = "tarayici"  # İngilizce ses için Groq TTS API'sine gidilmesin
 # .env'de Groq seçili olsa bile testler sahte Gemini ile ve internete çıkmadan çalışsın
 os.environ["LLM_MOTORU"] = "gemini"
 
@@ -21,7 +22,8 @@ def test_oturum_ve_metin_turu(tmp_path, monkeypatch):
         assert c.get("/").status_code == 200
         r = c.post("/api/oturum").json()
         oid = r["oturum_id"]
-        assert "Melodi" in r["cevap"]
+        assert "Melodi" in r["cevap"] and r["cevap_en"].startswith("Hello")
+        assert sunucu.oturumlar[oid].dil == "tr"  # karşılama konuşma dilini belirlemez
         sunucu.oturumlar[oid].istemci = SahteModel([
             yanit_arac("urun_ara", {"sorgu": "ukulele"}),
             yanit_metin("Kala soprano ukulele 2.800 TL, stokta var."),
@@ -60,3 +62,25 @@ def test_akisli_tur_olaylari(tmp_path, monkeypatch):
         assert {"stt", "llm", "tts", "ilk_ses", "toplam"} == set(olaylar[-1]["sureler_ms"])
         ist = c.get("/api/istatistik").json()
         assert ist["tur"] == 1 and ist["ortalama_ms"]["ilk_ses"] is not None
+
+
+def test_ingilizce_akis_dil_olaylari_ve_ingilizce_ara_cumle(tmp_path, monkeypatch):
+    import json
+
+    monkeypatch.setattr(sunucu, "KAYIT", tmp_path / "cagrilar.jsonl")
+    with TestClient(sunucu.app) as c:
+        oid = c.post("/api/oturum").json()["oturum_id"]
+        sunucu.oturumlar[oid].istemci = SahteModel([
+            yanit_arac("urun_ara", {"sorgu": "ukulele"}),
+            yanit_metin("The Kala soprano ukulele is in stock for 2,800 lira."),
+            yanit_metin("Tabii, Türkçe devam edelim."),
+        ])
+        r = c.post("/api/akis", data={"oturum_id": oid, "metin": "Hi, do you have a ukulele in stock?"})
+        olaylar = [json.loads(s) for s in r.text.splitlines()]
+        assert olaylar[0]["dil"] == "en" and olaylar[-1]["dil"] == "en"
+        assert olaylar[1]["metin"] == sunucu.ARA_CUMLELER["en"] and olaylar[1]["dil"] == "en"
+        assert all(o["dil"] == "en" for o in olaylar if o["tip"] == "cumle")
+        r = c.post("/api/akis", data={"oturum_id": oid, "metin": "Türkçe konuşalım lütfen"})
+        assert json.loads(r.text.splitlines()[-1])["dil"] == "tr"
+        kayit = [json.loads(s) for s in (tmp_path / "cagrilar.jsonl").read_text(encoding="utf-8").splitlines()]
+        assert [k["dil"] for k in kayit] == ["en", "tr"]

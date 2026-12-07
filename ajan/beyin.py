@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ajan.araclar import ARAC_TANIMLARI, araci_calistir, gorunur_args
+from ajan.dil import ingilizce_rakamlar, metin_dili
 from magaza.kurallar import Magaza, Oturum, kart_numarasi_ayikla, kvkk_maskele, sayilari_rakama, tarih_metin
 
 MAKS_ARAC_TURU = 5  # bir cevap için en fazla kaç kez araç çağrılabilir (sonsuz döngü önlemi)
@@ -29,6 +30,8 @@ GROQ_ADRES = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_VARSAYILAN_MODEL = "openai/gpt-oss-120b"
 YEDEK_CEVAP = "Kusura bakmayın, şu an bir sorun yaşıyorum. Sizi bir müşteri temsilcisine aktarabilirim."
 AKTARILDI_CEVAP = "Sizi müşteri temsilcimize aktardım, lütfen hatta kalın."
+YEDEK_CEVAP_EN = "I'm sorry, I'm having a technical problem right now. I can transfer you to a customer representative."
+AKTARILDI_CEVAP_EN = "I've transferred you to our customer representative, please stay on the line."
 MIN_CUMLE = 20  # bundan kısa cümleler bir sonrakiyle birleştirilir (çok kısa parçaları seslendirmek verimsiz)
 _CUMLE_SONU = re.compile(r"[.!?…](?=\s)")
 # Bazı modeller (özellikle gpt-oss) iç düşüncesini cevaba sızdırabiliyor: "Need to respond properly." gibi.
@@ -56,11 +59,26 @@ def _ingilizce_mi(cumle: str) -> bool:
 _KALIN = re.compile(r"(?<!\*)\*\*([^*\s][^*]*?)\*\*(?!\*)")
 
 
-def dusunceyi_temizle(cumle: str) -> str:
-    """Cümleden modelin İngilizce iç düşünce parçalarını çıkarır; geriye anlamlı bir şey kalmazsa '' döner."""
+# İngilizce cevapta "Let me check", "I'll send" gibi ifadeler doğal: sadece açık düşünce kalıpları atılır.
+_DUSUNCE_EN = re.compile(
+    r"[^.!?]*\b(?:Need to (?:respond|answer|call|use)|We need to (?:respond|answer|call)|The user|"
+    r"User (?:asks|wants|says)|Should respond|Must respond|assistantanalysis)\b[^.!?]*[.!?]*\s*")
+
+
+def dusunceyi_temizle(cumle: str, dil: str = "tr") -> str:
+    """Cümleden modelin İngilizce iç düşünce parçalarını çıkarır; geriye anlamlı bir şey kalmazsa '' döner.
+    dil='en' iken İngilizce cümle atılmaz (müşteriye cevap zaten İngilizce)."""
     cumle = cumle.replace("\u202f", " ").replace("\u00a0", " ")  # modelin dar/bölünmez boşlukları
     gorunmez = len(_GORUNMEZ.findall(cumle))
     cumle = _GORUNMEZ.sub("", cumle)
+    if dil == "en":
+        if gorunmez >= 3:
+            return ""
+        temiz = _DUSUNCE_EN.sub(" ", cumle.split("assistantfinal")[-1])
+        temiz = re.sub(r"^[\s?!.,;:]+", "", re.sub(r"\s+", " ", temiz)).strip()
+        if temiz != cumle.strip():
+            print(f"[ajan] Modelin iç düşüncesi cevaptan atıldı: {cumle!r}")
+        return temiz if re.search(r"\w", temiz) else ""
     if gorunmez >= 3 or _ingilizce_mi(cumle):  # bozuk üretim ya da İngilizce düşünce: tamamen at
         print(f"[ajan] Bozuk ya da İngilizce cümle cevaptan atıldı: {cumle[:120]!r}")
         return ""
@@ -80,6 +98,7 @@ class Tur:
     cevap: str
     arac_cagrilari: list = field(default_factory=list)  # [{"ad", "args", "sonuc"}]
     llm_ms: int = 0
+    dil: str = "tr"
 
 
 def _ortam(ad: str, varsayilan: str = "") -> str:
@@ -357,6 +376,10 @@ def motor_olustur(istemci=None, model=None, bugun=""):
 
 KART_NOTU = ("\n[Sistem notu: Müşteri kart numarası söyledi, numara maskelendi. Kart bilgisini telefonda "
              "almadığımızı nazikçe söyle, numarayı tekrarlama; ödeme için SMS ile güvenli bağlantı öner.]")
+DIL_NOTU_EN = ("\n[Sistem notu: Müşteri İngilizce konuşuyor. Bu turu İngilizce cevapla; araç sonuçlarındaki Türkçe "
+               "bilgileri İngilizceye çevir. Tutarları '3,666.67 lira', tarihleri 'December 27' gibi yaz. "
+               "Ürün, kart, banka ve kargo adlarını çevirme.]")
+DIL_NOTU_TR = "\n[Sistem notu: Müşteri Türkçe konuşuyor, Türkçe cevap ver.]"
 
 
 def _sade(cumle: str) -> str:
@@ -386,6 +409,7 @@ class Ajan:
         self.motor = motor or motor_olustur(istemci, model, tarih_metin(magaza.bugun.isoformat()))
         self.model = self.motor.model
         self.kilit = threading.Lock()  # aynı oturumda iki tur aynı anda geçmişi değiştirmesin
+        self.dil = "tr"  # son turun dili: tr | en (ajan/dil.py)
 
     @property
     def gecmis(self):
@@ -399,18 +423,22 @@ class Ajan:
     def istemci(self, yeni):  # testlerde Gemini istemcisini sahtesiyle değiştirmek için
         self.motor.istemci = yeni
 
-    def akis(self, kullanici_metni: str):
+    def akis(self, kullanici_metni: str, dil: str | None = None):
         """Cevabı olay olay üretir:
         {"tip": "arac_basladi"}, {"tip": "arac", ad, args, sonuc}, {"tip": "cumle", "metin"} ve
         en sonda {"tip": "tur", "tur": Tur}. Cümleler dışarı verilmeden önce maskelenir (KVKK)."""
         with self.kilit:
-            yield from self._akis(kullanici_metni)
+            yield from self._akis(kullanici_metni, dil)
 
-    def _akis(self, kullanici_metni: str):
+    def _akis(self, kullanici_metni: str, dil: str | None = None):
         bas = time.perf_counter()
         tur = Tur(cevap="")
+        onceki = self.dil
+        self.dil = dil if dil in ("tr", "en") else metin_dili(kullanici_metni, onceki)
+        tur.dil = self.dil
+        en = self.dil == "en"
         if self.oturum.aktarildi:
-            tur.cevap = AKTARILDI_CEVAP
+            tur.cevap = AKTARILDI_CEVAP_EN if en else AKTARILDI_CEVAP
             yield {"tip": "cumle", "metin": tur.cevap}
             yield {"tip": "tur", "tur": tur}
             return
@@ -418,18 +446,23 @@ class Ajan:
         isaret = self.motor.isaret()
         # Yazıyla gelen sayı dizileri rakama ("dört sıfır bir sıfır üç" -> "40103"). Maskelemeden ÖNCE:
         # yazıyla söylenmiş bir kart numarası da rakama dönüp aşağıda maskelensin.
-        kullanici_metni = sayilari_rakama(kullanici_metni)
+        # İngilizcede "four oh one oh three" -> "40103"; Türkçe sayı kelimeleri İngilizce metne uygulanmaz.
+        kullanici_metni = ingilizce_rakamlar(kullanici_metni) if en else sayilari_rakama(kullanici_metni)
         # Müşteri kart numarası söylerse numara modele ve kayda hiç gitmez; modele uyarı notu düşülür.
         kullanici_metni, kart_var = kart_numarasi_ayikla(kullanici_metni)
         if kart_var:
             self.oturum.olaylar.append("kart_numarasi_maskelendi")
             kullanici_metni += KART_NOTU
+        if en:
+            kullanici_metni += DIL_NOTU_EN
+        elif onceki == "en":  # İngilizceden Türkçeye dönüş: geçmiş İngilizce, modele açıkça söyle
+            kullanici_metni += DIL_NOTU_TR
         self.motor.kullanici_ekle(kullanici_metni)
         soylenen, tampon, hata = [], "", False
 
         def hazirla(cumleler):  # düşünce sızıntısını at, maskele (KVKK), söylenenlere ekle
             for c in cumleler:
-                c = _KALIN.sub(r"\1", kvkk_maskele(dusunceyi_temizle(c))).strip()  # markdown kalın yazı sese/altyazıya gitmesin
+                c = _KALIN.sub(r"\1", kvkk_maskele(dusunceyi_temizle(c, self.dil))).strip()  # markdown kalın yazı sese/altyazıya gitmesin
                 # Model bazen cevabın tamamını iki kez yazıyor: aynı turda söylenen cümle tekrar söylenmez
                 if c and _sade(c) in {_sade(x) for x in soylenen}:
                     continue
@@ -470,21 +503,24 @@ class Ajan:
         if not soylenen:
             # Yarım kalan turu geçmişten sil ki sonraki cümlede geçmiş tutarlı kalsın.
             self.motor.geri_al(isaret)
-            soylenen.append(YEDEK_CEVAP)
-            yield {"tip": "cumle", "metin": YEDEK_CEVAP}
+            yedek = YEDEK_CEVAP_EN if en else YEDEK_CEVAP
+            soylenen.append(yedek)
+            yield {"tip": "cumle", "metin": yedek}
         elif hata:
             self.motor.geri_al(isaret)
         tur.cevap = " ".join(soylenen)
         tur.llm_ms = round((time.perf_counter() - bas) * 1000)
         yield {"tip": "tur", "tur": tur}
 
-    def cevapla(self, kullanici_metni: str) -> Tur:
+    def cevapla(self, kullanici_metni: str, dil: str | None = None) -> Tur:
         """Akışsız kullanım: tüm cevabı tek seferde döner."""
         tur = None
-        for olay in self.akis(kullanici_metni):
+        for olay in self.akis(kullanici_metni, dil):
             if olay["tip"] == "tur":
                 tur = olay["tur"]
         return tur
 
+    KARSILAMA = "Nota Müzik'e hoş geldiniz, ben Melodi. Size nasıl yardımcı olabilirim?"
+
     def selamla(self) -> str:
-        return "Nota Müzik'e hoş geldiniz, ben Melodi. Size nasıl yardımcı olabilirim?"
+        return self.KARSILAMA

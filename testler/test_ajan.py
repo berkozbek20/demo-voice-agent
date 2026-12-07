@@ -304,7 +304,7 @@ def test_stt_groq_hatasinda_yerele_duser(monkeypatch):
 
     k.groq_cevir = hata
     monkeypatch.setattr(k, "_yerel_yukle", yerel_yukle)
-    monkeypatch.setattr(k, "_yerel_cevir", lambda ses: "yerelden geldi")
+    monkeypatch.setattr(k, "_yerel_cevir", lambda ses, onceki=None: ("yerelden geldi", "tr"))
     assert k.yaziya_cevir(_wav()) == "yerelden geldi"
 
 
