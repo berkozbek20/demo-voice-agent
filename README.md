@@ -138,6 +138,19 @@ Betik kurulum tipini sorar (Enter = önerilen), anahtarları ekranda göstermede
 - `--yeniden`: çalışan sunucuyu kapatıp güncel kodla başlatır.
 - **`.env` repoya girmez.** Anahtarlar sadece senin bilgisayarındaki `.env` dosyasında durur; örnek ayarlar `.env.ornek` içinde.
 
+### API anahtarları nereye girilir?
+
+Kendin bir dosya düzenlemen gerekmez: `./kur.sh` (Windows'ta `kur.ps1`) ilk çalıştırmada anahtarı terminalde sorar, yapıştırıp Enter'a basarsın (yazarken ekranda görünmez). Betik anahtarı proje klasöründeki `.env` dosyasına şöyle yazar:
+
+```dotenv
+GEMINI_API_KEY=AIza...
+GROQ_API_KEY=gsk_...
+```
+
+- **Anahtarı değiştirmek ya da yanlış girdiğini düzeltmek:** `.env` dosyasını bir metin düzenleyiciyle aç (macOS: `open -e .env`, Windows: `notepad .env`), ilgili satırı düzelt, sonra sunucuyu yeniden başlat: macOS/Linux'ta `./kur.sh --yeniden`, Windows'ta açık terminalde `Ctrl+C` ve ardından `kur.ps1`'i tekrar çalıştır. Betik, `.env`'de anahtar varsa tekrar sormaz.
+- **Soru sorulmadan kurmak** (CI ya da tekrar kurulum): anahtarları ortam değişkeni olarak ver, betik onları `.env`'e yazar: `GEMINI_API_KEY=... GROQ_API_KEY=... ./kur.sh --gemini`.
+- **Sonraki seferlerde:** proje klasöründe sadece `./kur.sh` (Windows'ta `kur.ps1`) çalıştır; kurulum atlanır, sunucu açılır. Durdurmak için terminalde `Ctrl+C`.
+
 <details>
 <summary><b>Elle kurulum</b></summary>
 
